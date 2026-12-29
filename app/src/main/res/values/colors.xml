@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="finsche_teal">#50BE9B</color>
+    <color name="finsche_blue">#5585C1</color>
+    <color name="finsche_navy">#25245F</color>
+    <color name="finsche_white">#FFFFFF</color>
+    <color name="finsche_bg_light">#F7F9FC</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

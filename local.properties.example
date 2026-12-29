@@ -1,0 +1,6 @@
+# Copy to local.properties and fill in your credentials (DO NOT commit local.properties)
+# NEVER put the Supabase service_role key in the Android client!
+sdk.dir=/path/to/Android/sdk
+SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+GOOGLE_WEB_CLIENT_ID=YOUR_GOOGLE_WEB_OAUTH_CLIENT_ID.apps.googleusercontent.com
