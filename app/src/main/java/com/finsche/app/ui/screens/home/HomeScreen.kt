@@ -164,18 +164,13 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.finsche_logo_icon),
+                            painter = painterResource(
+                                id = if (isDark) R.drawable.finsche_logo_dark
+                                else R.drawable.finsche_logo_light
+                            ),
                             contentDescription = "Finsche logo",
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.height(40.dp),
                             contentScale = ContentScale.Fit
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Text(
-                            text = "FINSCHE",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.sp,
-                            color = headingColor
                         )
                     }
 

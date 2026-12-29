@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -114,29 +115,13 @@ fun SplashScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.finsche_logo_icon),
-                contentDescription = "Finsche Logo",
+                painter = painterResource(id = R.drawable.finsche_logo_dark),
+                contentDescription = "Finsche — Your Money, Organized",
                 modifier = Modifier
-                    .size(116.dp)
+                    .fillMaxWidth(0.76f)
+                    .height(112.dp)
                     .scale(pulse),
                 contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "finsche",
-                color = FinscheWhite,
-                fontSize = 42.sp,
-                fontWeight = FontWeight.ExtraBold,
-                fontStyle = FontStyle.Italic,
-                letterSpacing = (-1).sp
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Your Money, Organized",
-                color = FinscheWhite.copy(alpha = 0.82f),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.3.sp
             )
             Spacer(Modifier.height(48.dp))
             CircularProgressIndicator(

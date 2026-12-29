@@ -76,17 +76,12 @@ import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.finsche.app.R
 import com.finsche.app.core.supabase.SupabaseConfig
-import com.finsche.app.core.theme.FinscheBackground
+import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheBlue
 import com.finsche.app.core.theme.FinscheBlueSoft
-import com.finsche.app.core.theme.FinscheBorder
-import com.finsche.app.core.theme.FinscheExpense
-import com.finsche.app.core.theme.FinscheNavy
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealSoft
-import com.finsche.app.core.theme.FinscheTextMuted
-import com.finsche.app.core.theme.FinscheTextSecondary
-import com.finsche.app.core.theme.FinscheWhite
+import com.finsche.app.core.theme.LocalFinscheDarkTheme
 import com.finsche.app.ui.components.PrimaryGradientButton
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -127,10 +122,11 @@ fun AuthScreen(
         }
     }
 
+    val isDark = LocalFinscheDarkTheme.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(FinscheWhite)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // Subtle bottom brand wave matching UI showcase
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -146,7 +142,8 @@ fun AuthScreen(
             drawPath(
                 path,
                 brush = Brush.horizontalGradient(
-                    listOf(FinscheBlueSoft, FinscheTealSoft)
+                    if (isDark) listOf(FinscheBlue.copy(alpha = 0.22f), FinscheTeal.copy(alpha = 0.20f))
+                    else listOf(FinscheBlueSoft, FinscheTealSoft)
                 )
             )
         }
@@ -161,7 +158,10 @@ fun AuthScreen(
         ) {
             Spacer(Modifier.height(24.dp))
             Image(
-                painter = painterResource(id = R.drawable.finsche_logo_full),
+                painter = painterResource(
+                    id = if (isDark) R.drawable.finsche_logo_dark
+                    else R.drawable.finsche_logo_light
+                ),
                 contentDescription = "Finsche — Your Money, Organized",
                 modifier = Modifier
                     .fillMaxWidth(0.72f)
@@ -173,21 +173,21 @@ fun AuthScreen(
             Text(
                 text = if (isCreateAccount && showEmailForm) "Create Your Account" else "Get Started with Finsche",
                 style = MaterialTheme.typography.headlineMedium,
-                color = FinscheNavy,
+                color = FinscheAdaptiveColors.heading,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "Track, plan and grow your money all in one place.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = FinscheTextSecondary,
+                color = FinscheAdaptiveColors.subText,
                 textAlign = TextAlign.Center
             )
 
             if (!viewModel.isSupabaseConfigured) {
                 Spacer(Modifier.height(14.dp))
                 Surface(
-                    color = FinscheBlueSoft,
+                    color = FinscheAdaptiveColors.blueSoft,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -205,7 +205,7 @@ fun AuthScreen(
                         Text(
                             text = "Running in Local Mode. Add Supabase keys in local.properties to enable cloud sync & Google OAuth.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = FinscheNavy
+                            color = FinscheAdaptiveColors.heading
                         )
                     }
                 }
@@ -339,14 +339,14 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .height(54.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, FinscheBorder)
+                    border = BorderStroke(1.dp, FinscheAdaptiveColors.cardBorder)
                 ) {
                     Text("G", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF4285F4))
                     Spacer(Modifier.width(12.dp))
                     Text(
                         "Continue with Google",
                         style = MaterialTheme.typography.labelLarge,
-                        color = FinscheNavy
+                        color = FinscheAdaptiveColors.heading
                     )
                 }
 
@@ -362,14 +362,14 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .height(54.dp),
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, FinscheBorder)
+                    border = BorderStroke(1.dp, FinscheAdaptiveColors.cardBorder)
                 ) {
-                    Icon(Icons.Outlined.Email, contentDescription = null, tint = FinscheNavy, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Email, contentDescription = null, tint = FinscheAdaptiveColors.heading, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "Continue with Email",
                         style = MaterialTheme.typography.labelLarge,
-                        color = FinscheNavy
+                        color = FinscheAdaptiveColors.heading
                     )
                 }
 
@@ -378,9 +378,9 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = FinscheBorder)
-                    Text("  or  ", style = MaterialTheme.typography.bodySmall, color = FinscheTextMuted)
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = FinscheBorder)
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = FinscheAdaptiveColors.cardBorder)
+                    Text("  or  ", style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.mutedText)
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = FinscheAdaptiveColors.cardBorder)
                 }
                 Spacer(Modifier.height(12.dp))
 
@@ -393,7 +393,7 @@ fun AuthScreen(
                 ) {
                     Text(
                         "Create New Account",
-                        color = FinscheNavy,
+                        color = FinscheAdaptiveColors.heading,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
@@ -475,7 +475,7 @@ fun AuthScreen(
                     Text(
                         if (isCreateAccount) "Already have an account?" else "New to Finsche?",
                         style = MaterialTheme.typography.bodySmall,
-                        color = FinscheTextSecondary
+                        color = FinscheAdaptiveColors.subText
                     )
                     TextButton(onClick = {
                         isCreateAccount = !isCreateAccount
@@ -484,7 +484,7 @@ fun AuthScreen(
                         Text(
                             if (isCreateAccount) "Sign In" else "Create Account",
                             fontWeight = FontWeight.Bold,
-                            color = FinscheNavy
+                            color = FinscheAdaptiveColors.heading
                         )
                     }
                 }
@@ -492,7 +492,7 @@ fun AuthScreen(
                     showEmailForm = false
                     viewModel.clearMessages()
                 }) {
-                    Text("Back to all options", color = FinscheTextMuted)
+                    Text("Back to all options", color = FinscheAdaptiveColors.mutedText)
                 }
             }
 
@@ -504,13 +504,13 @@ fun AuthScreen(
             state.error?.let { err ->
                 Spacer(Modifier.height(12.dp))
                 Surface(
-                    color = FinscheExpense.copy(alpha = 0.08f),
+                    color = FinscheAdaptiveColors.expenseSoft,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = err,
-                        color = FinscheExpense,
+                        color = FinscheAdaptiveColors.expenseText,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -520,13 +520,13 @@ fun AuthScreen(
             state.infoMessage?.let { msg ->
                 Spacer(Modifier.height(12.dp))
                 Surface(
-                    color = FinscheTealSoft,
+                    color = FinscheAdaptiveColors.tealSoft,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = msg,
-                        color = FinscheNavy,
+                        color = FinscheAdaptiveColors.heading,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(12.dp)
                     )
@@ -537,7 +537,7 @@ fun AuthScreen(
             Text(
                 text = "By continuing, you agree to our Terms & Privacy Policy.\nYour financial data stays private and encrypted.",
                 style = MaterialTheme.typography.bodySmall,
-                color = FinscheTextMuted,
+                color = FinscheAdaptiveColors.mutedText,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(20.dp))
@@ -564,12 +564,12 @@ fun AuthScreen(
                     viewModel.sendPasswordReset(resetEmail)
                     showForgotDialog = false
                 }) {
-                    Text("Send Link", color = FinscheNavy, fontWeight = FontWeight.Bold)
+                    Text("Send Link", color = FinscheAdaptiveColors.heading, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showForgotDialog = false }) {
-                    Text("Cancel", color = FinscheTextSecondary)
+                    Text("Cancel", color = FinscheAdaptiveColors.subText)
                 }
             }
         )
