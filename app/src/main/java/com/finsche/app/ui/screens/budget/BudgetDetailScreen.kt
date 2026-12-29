@@ -1,8 +1,21 @@
 package com.finsche.app.ui.screens.budget
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.LaunchedEffect
+import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.GroupInvitation
+import com.finsche.app.domain.model.ParticipantRemovalCheck
+import com.finsche.app.ui.components.glass.GlassDialog
+import com.finsche.app.ui.components.glass.GlassTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +86,7 @@ import com.finsche.app.core.theme.FinscheExpenseSoft
 import com.finsche.app.core.theme.FinscheIndigo
 import com.finsche.app.core.theme.FinscheNavy
 import com.finsche.app.core.theme.FinschePurplePrimary
+import com.finsche.app.ui.components.glass.GlassProgressIndicator
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealDark
 import com.finsche.app.core.theme.FinscheTealSoft
@@ -98,37 +112,65 @@ fun BudgetDetailScreen(
     onAddGroupExpense: (String) -> Unit,
     onOpenBankAccounts: () -> Unit,
     onOpenAddTransaction: () -> Unit = {},
-    onEditBudget: (String, String) -> Unit = { _, _ -> }
+    onEditBudget: (String, String) -> Unit = { _, _ -> },
+    onEditGroupExpense: (String, String) -> Unit = { _, _ -> }
 ) {
     val detailFlow = remember(budgetId) { viewModel.observeBudgetDetail(budgetId) }
     val detail by detailFlow.collectAsState(initial = BudgetDetailUiState())
+    val invitesFlow = remember(budgetId) { viewModel.observeGroupInvitations(budgetId) }
+    val invitations by invitesFlow.collectAsState(initial = emptyList())
     val prefs by viewModel.preferences.collectAsState()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
 
-    var activeTab by remember { mutableIntStateOf(0) } // Group: 0=Expenses, 1=People, 2=Settlement, 3=Breakdown
+    var activeTab by remember { mutableIntStateOf(0) } // Group: 0=Expenses, 1=People, 2=Settlement, 3=Summary
     var showAddMemberDialog by remember { mutableStateOf(false) }
-    var editingMemberBudget by remember { mutableStateOf<BudgetMember?>(null) }
+    var editingMember by remember { mutableStateOf<BudgetMember?>(null) }
+    var removingMember by remember { mutableStateOf<BudgetMember?>(null) }
+    var removalCheck by remember { mutableStateOf<ParticipantRemovalCheck?>(null) }
+    var deletingExpense by remember { mutableStateOf<GroupExpense?>(null) }
+    var showShareDialog by remember { mutableStateOf(false) }
+    var activeInvite by remember { mutableStateOf<GroupInvitation?>(null) }
     var showDeleteBudgetDialog by remember { mutableStateOf(false) }
     var showSettleConfirmDialog by remember { mutableStateOf(false) }
+    var showCompleteBlockedDialog by remember { mutableStateOf(false) }
+    var showCompleteConfirmDialog by remember { mutableStateOf(false) }
     val checkedIds = remember { mutableStateListOf<String>() }
 
     val budget = detail.budget
+    val isOwner = detail.isCurrentUserOwner
+    val hasPendingSettlements = detail.suggestions.isNotEmpty() ||
+        detail.memberBalances.any { kotlin.math.abs(it.netBalance) >= 0.01 }
+
+    LaunchedEffect(removingMember) {
+        val m = removingMember
+        removalCheck = if (m != null) viewModel.checkParticipantRemoval(budgetId, m.id) else null
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .safeDrawingPadding()
     ) {
         FinscheSubTopBar(
             title = budget?.name ?: "Budget Details",
             onBack = onBack,
             actions = {
-                if (budget != null && budget.isGroupOrEventBudget) {
+                if (budget != null && budget.isGroupOrEventBudget && isOwner) {
+                    IconButton(onClick = {
+                        viewModel.createOrGetInvitation(budgetId, forceNew = false) { inv ->
+                            activeInvite = inv
+                            showShareDialog = true
+                        }
+                    }) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share Group Trip", tint = FinscheAdaptiveColors.heading)
+                    }
                     IconButton(onClick = { showAddMemberDialog = true }) {
                         Icon(Icons.Rounded.PersonAdd, contentDescription = "Add participant", tint = FinscheAdaptiveColors.heading)
                     }
                 }
-                if (budget != null) {
+                if (budget != null && isOwner) {
                     IconButton(onClick = {
                         val mode = if (budget.isPersonalBudget) "PERSONAL" else "GROUP"
                         onEditBudget(budgetId, mode)
@@ -139,16 +181,18 @@ fun BudgetDetailScreen(
                             tint = FinscheAdaptiveColors.heading
                         )
                     }
-                    IconButton(onClick = { viewModel.setBudgetArchived(budgetId, !budget.isArchived) }) {
-                        Icon(
-                            if (budget.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
-                            contentDescription = if (budget.isArchived) "Restore budget" else "Complete & archive",
-                            tint = FinscheAdaptiveColors.heading
-                        )
+                    if (budget.isPersonalBudget) {
+                        IconButton(onClick = { viewModel.setBudgetArchived(budgetId, !budget.isArchived) }) {
+                            Icon(
+                                if (budget.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
+                                contentDescription = if (budget.isArchived) "Restore budget" else "Complete & archive",
+                                tint = FinscheAdaptiveColors.heading
+                            )
+                        }
                     }
-                }
-                IconButton(onClick = { showDeleteBudgetDialog = true }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete budget", tint = FinscheExpense)
+                    IconButton(onClick = { showDeleteBudgetDialog = true }) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete budget", tint = FinscheExpense)
+                    }
                 }
             }
         )
@@ -186,12 +230,11 @@ fun BudgetDetailScreen(
                                     )
                                 }
                             }
-                            LinearProgressIndicator(
-                                progress = { budget.utilizationFraction.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)),
-                                color = barColor,
-                                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                strokeCap = StrokeCap.Round
+                            GlassProgressIndicator(
+                                progress = budget.utilizationFraction.coerceIn(0f, 1f),
+                                height = 10.dp,
+                                startColor = barColor.copy(alpha = 0.85f),
+                                endColor = barColor
                             )
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Spent: ${CurrencyFormatter.format(budget.totalSpent, prefs.currencySymbol)}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
@@ -294,7 +337,11 @@ fun BudgetDetailScreen(
                             .padding(18.dp)
                     ) {
                         Column {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
                                 Surface(color = FinscheWhite.copy(alpha = 0.22f), shape = RoundedCornerShape(10.dp)) {
                                     Text(
                                         budget.eventCategory.ifBlank { budget.type.label },
@@ -304,7 +351,44 @@ fun BudgetDetailScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
-                                if (budget.isArchived) {
+                                if (isOwner) {
+                                    Surface(
+                                        onClick = {
+                                            when {
+                                                budget.isArchived -> viewModel.setBudgetArchived(budgetId, false)
+                                                hasPendingSettlements -> showCompleteBlockedDialog = true
+                                                else -> showCompleteConfirmDialog = true
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (budget.isArchived) Color(0xFF10B981) else FinscheWhite.copy(alpha = 0.22f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (budget.isArchived) Color.White.copy(alpha = 0.70f) else FinscheWhite.copy(alpha = 0.45f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = FinscheWhite,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = if (budget.isArchived) "Completed" else "Mark as Complete",
+                                                color = FinscheWhite,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                } else if (budget.isArchived) {
                                     Surface(color = Color(0xFF10B981).copy(alpha = 0.85f), shape = RoundedCornerShape(10.dp)) {
                                         Text(
                                             "Completed",
@@ -317,7 +401,14 @@ fun BudgetDetailScreen(
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
-                            Text(budget.name, style = MaterialTheme.typography.headlineMedium, color = FinscheWhite, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = budget.name,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = FinscheWhite,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             if (budget.description.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(budget.description, style = MaterialTheme.typography.bodySmall, color = FinscheWhite.copy(alpha = 0.85f))
@@ -446,14 +537,25 @@ fun BudgetDetailScreen(
                                                 fontWeight = FontWeight.Bold,
                                                 color = FinscheAdaptiveColors.heading
                                             )
-                                            Icon(
-                                                Icons.Rounded.DeleteOutline,
-                                                contentDescription = "Delete",
-                                                tint = FinscheAdaptiveColors.mutedText,
-                                                modifier = Modifier
-                                                    .size(18.dp)
-                                                    .clickable { viewModel.deleteGroupExpense(exp.id) }
-                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    Icons.Rounded.Edit,
+                                                    contentDescription = "Edit expense",
+                                                    tint = FinscheAdaptiveColors.indigoAccent,
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clickable { onEditGroupExpense(budgetId, exp.id) }
+                                                )
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "Delete expense",
+                                                    tint = FinscheExpense,
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .clickable { deletingExpense = exp }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -461,61 +563,56 @@ fun BudgetDetailScreen(
                         }
                     }
 
-                    1 -> { // PEOPLE (planned budget, actual personal, contribution, remaining)
+                    1 -> { // PEOPLE: Clean, uncluttered view showing only each person's spend/share in the group
                         items(detail.memberBalances, key = { it.member.id }) { mb ->
-                            FinscheCard(contentPadding = PaddingValues(14.dp)) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier.size(40.dp).clip(CircleShape).background(FinschePurplePrimary.copy(alpha = 0.14f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(mb.member.displayName.take(1).uppercase(), fontWeight = FontWeight.Bold, color = FinschePurplePrimary)
-                                        }
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                if (mb.member.isCurrentUser) "${mb.member.displayName} (You)" else mb.member.displayName,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = FinscheAdaptiveColors.heading
-                                            )
-                                            Text(
-                                                "Personal: ${CurrencyFormatter.format(mb.personalSpent, prefs.currencySymbol)} · Shared paid: ${CurrencyFormatter.format(mb.sharedContribution, prefs.currencySymbol)}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = FinscheAdaptiveColors.subText
-                                            )
-                                        }
-                                        IconButton(onClick = { editingMemberBudget = mb.member }) {
-                                            Icon(Icons.Rounded.Edit, contentDescription = "Edit planned budget", tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(18.dp))
-                                        }
+                            FinscheCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier.size(40.dp).clip(CircleShape).background(FinschePurplePrimary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(mb.member.displayName.take(1).uppercase(), fontWeight = FontWeight.Bold, color = FinschePurplePrimary)
                                     }
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        if (mb.member.plannedBudget > 0) {
-                                            val rem = mb.remainingPersonalBudget
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        val isMe = (prefs.currentUserId.isNotBlank() && mb.member.userId == prefs.currentUserId) || mb.member.isCurrentUser
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Text(
-                                                "Planned ${CurrencyFormatter.format(mb.member.plannedBudget, prefs.currencySymbol)} · ${if (rem >= 0) "Left ${CurrencyFormatter.format(rem, prefs.currencySymbol)}" else "Over ${CurrencyFormatter.format(-rem, prefs.currencySymbol)}"}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (rem >= 0) FinscheAdaptiveColors.subText else Color(0xFFEF4444)
+                                                if (isMe) "${mb.member.displayName} (You)" else mb.member.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = FinscheAdaptiveColors.heading,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                        } else {
-                                            Text("Share: ${CurrencyFormatter.format(mb.totalShare, prefs.currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
-                                        }
-                                        val netColor = when {
-                                            mb.netBalance > 0.01 -> FinscheTealDark
-                                            mb.netBalance < -0.01 -> FinscheExpense
-                                            else -> FinscheAdaptiveColors.mutedText
+                                            if (mb.member.isRemoved) {
+                                                Surface(color = FinscheAdaptiveColors.warningSoft, shape = RoundedCornerShape(6.dp)) {
+                                                    Text("Removed", fontSize = 9.5.sp, color = FinscheAdaptiveColors.warningText, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                                }
+                                            }
                                         }
                                         Text(
-                                            when {
-                                                mb.netBalance > 0.01 -> "Gets ${CurrencyFormatter.format(mb.netBalance, prefs.currencySymbol)}"
-                                                mb.netBalance < -0.01 -> "Owes ${CurrencyFormatter.format(-mb.netBalance, prefs.currencySymbol)}"
-                                                else -> "Settled"
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = netColor
+                                            text = "Share in group",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = FinscheAdaptiveColors.mutedText
                                         )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = CurrencyFormatter.format(mb.totalShare, prefs.currencySymbol),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = FinscheAdaptiveColors.heading
+                                        )
+                                    }
+                                    if (isOwner && !mb.member.isRemoved && !mb.member.isCurrentUser && !mb.member.isOwner) {
+                                        Spacer(Modifier.width(4.dp))
+                                        IconButton(
+                                            onClick = { removingMember = mb.member },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete participant", tint = FinscheExpense, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }
@@ -600,7 +697,49 @@ fun BudgetDetailScreen(
                         }
                     }
 
-                    3 -> { // SUMMARY / CATEGORY BREAKDOWN
+                    3 -> { // SUMMARY: Overall group overview (no personal settlements mixed in!)
+                        item {
+                            val activeMemberCount = detail.members.count { !it.isRemoved }
+                            val remaining = budget.totalAllocated - budget.totalSpent
+                            FinscheCard {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Group Financial Overview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Column {
+                                            Text("Total Budget", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
+                                            Text(
+                                                if (budget.totalAllocated > 0) CurrencyFormatter.format(budget.totalAllocated, prefs.currencySymbol) else "Not set",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = FinscheAdaptiveColors.heading
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text("Total Spent", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
+                                            Text(CurrencyFormatter.format(budget.totalSpent, prefs.currencySymbol), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            if (budget.totalAllocated > 0) {
+                                                Text(if (remaining >= 0) "Remaining" else "Over Budget", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
+                                                Text(
+                                                    CurrencyFormatter.format(if (remaining >= 0) remaining else -remaining, prefs.currencySymbol),
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (remaining >= 0) FinscheAdaptiveColors.tealText else FinscheAdaptiveColors.expenseText
+                                                )
+                                            } else {
+                                                Text("Remaining", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
+                                                Text("—", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.mutedText)
+                                            }
+                                        }
+                                    }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("${detail.expenses.size} ${if (detail.expenses.size == 1) "expense" else "expenses"}", style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.subText)
+                                        Text("$activeMemberCount ${if (activeMemberCount == 1) "participant" else "participants"}", style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.subText)
+                                    }
+                                }
+                            }
+                        }
                         if (detail.categoryBreakdowns.isEmpty()) {
                             item {
                                 EmptyStateCard(icon = Icons.Rounded.Groups, title = "No spending breakdown yet", subtitle = "Add expenses to see category distribution across this event.")
@@ -622,13 +761,25 @@ fun BudgetDetailScreen(
                                                         color = c
                                                     )
                                                 }
-                                                LinearProgressIndicator(
-                                                    progress = { (bd.percentage / 100f).coerceIn(0f, 1f) },
-                                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                                                    color = c,
-                                                    trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                                    strokeCap = StrokeCap.Round
+                                                GlassProgressIndicator(
+                                                    progress = (bd.percentage / 100f).coerceIn(0f, 1f),
+                                                    height = 7.dp,
+                                                    startColor = c.copy(alpha = 0.8f),
+                                                    endColor = c
                                                 )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            item {
+                                FinscheCard {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Overall Contributions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
+                                        detail.memberBalances.filter { it.totalPaid > 0.01 }.sortedByDescending { it.totalPaid }.forEach { mb ->
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text(mb.member.displayName, style = MaterialTheme.typography.bodyMedium, color = FinscheAdaptiveColors.heading)
+                                                Text(CurrencyFormatter.format(mb.totalPaid, prefs.currencySymbol), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = FinscheAdaptiveColors.tealText)
                                             }
                                         }
                                     }
@@ -667,58 +818,175 @@ fun BudgetDetailScreen(
 
     if (showAddMemberDialog) {
         var newName by remember { mutableStateOf("") }
-        var newPlanned by remember { mutableStateOf("") }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showAddMemberDialog = false },
             title = { Text("Add Participant") },
             text = {
+                GlassTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Participant Name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (newName.isNotBlank()) {
+                        viewModel.addParticipant(budgetId, newName, 0.0)
+                        showAddMemberDialog = false
+                    }
+                }) { Text("Add", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAddMemberDialog = false }) { Text("Cancel", color = FinscheAdaptiveColors.subText) } }
+        )
+    }
+
+    editingMember?.let { member ->
+        var nameText by remember(member) { mutableStateOf(member.displayName) }
+        var amtText by remember(member) { mutableStateOf(if (member.plannedBudget > 0) member.plannedBudget.toLong().toString() else "") }
+        GlassDialog(
+            onDismissRequest = { editingMember = null },
+            title = { Text("Edit Participant") },
+            text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Name") }, singleLine = true, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(
-                        value = newPlanned,
-                        onValueChange = { newPlanned = CurrencyFormatter.sanitizeDecimalInput(it) },
-                        label = { Text("Planned Budget (Optional)") },
-                        prefix = { Text(prefs.currencySymbol) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
+                    GlassTextField(
+                        value = nameText,
+                        onValueChange = { nameText = it },
+                        label = { Text("Name") }
+                    )
+                    GlassTextField(
+                        value = amtText,
+                        onValueChange = { amtText = CurrencyFormatter.sanitizeDecimalInput(it) },
+                        label = { Text("Planned personal spend (${prefs.currencySymbol})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    if (newName.isNotBlank()) {
-                        viewModel.addParticipant(budgetId, newName, newPlanned.toDoubleOrNull() ?: 0.0)
-                        showAddMemberDialog = false
+                    if (nameText.isNotBlank()) {
+                        viewModel.updateParticipant(budgetId, member.id, nameText, amtText.toDoubleOrNull() ?: 0.0)
+                        editingMember = null
                     }
-                }) { Text("Add", fontWeight = FontWeight.Bold) }
+                }) { Text("Save", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton(onClick = { showAddMemberDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { editingMember = null }) { Text("Cancel", color = FinscheAdaptiveColors.subText) } }
         )
     }
 
-    editingMemberBudget?.let { member ->
-        var amtText by remember(member) { mutableStateOf(if (member.plannedBudget > 0) member.plannedBudget.toLong().toString() else "") }
-        AlertDialog(
-            onDismissRequest = { editingMemberBudget = null },
-            title = { Text("Planned Budget — ${member.displayName}") },
+    removingMember?.let { member ->
+        val chk = removalCheck
+        val msg = when {
+            chk == null -> "Checking financial history for ${member.displayName}..."
+            chk.hasHistory && chk.hasOutstandingBalance -> "${member.displayName} has ${chk.expenseCount} expense(s) and an unsettled net balance of ${CurrencyFormatter.format(kotlin.math.abs(chk.netBalance), prefs.currencySymbol)}. Removing them will preserve all historical expenses and balances while hiding them from future splits."
+            chk.hasHistory -> "${member.displayName} appears in ${chk.expenseCount} historical expense(s). Removing them preserves all records while excluding them from future expenses."
+            else -> "Are you sure you want to remove ${member.displayName} from this group?"
+        }
+        ConfirmDialog(
+            title = "Delete ${member.displayName}?",
+            message = msg,
+            confirmText = "Delete",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.removeParticipant(budgetId, member.id, member.displayName)
+                removingMember = null
+            },
+            onDismiss = { removingMember = null }
+        )
+    }
+
+    deletingExpense?.let { exp ->
+        ConfirmDialog(
+            title = "Delete Expense?",
+            message = "Are you sure you want to delete \"${exp.description}\"? This action will update the group budget and corresponding settlement calculations.",
+            confirmText = "Delete",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.deleteGroupExpense(exp.id)
+                deletingExpense = null
+            },
+            onDismiss = { deletingExpense = null }
+        )
+    }
+
+    if (showShareDialog && activeInvite != null) {
+        val inv = invitations.firstOrNull { it.id == activeInvite!!.id } ?: activeInvite!!
+        GlassDialog(
+            onDismissRequest = { showShareDialog = false },
+            title = { Text("Share Group Trip") },
             text = {
-                OutlinedTextField(
-                    value = amtText,
-                    onValueChange = { amtText = CurrencyFormatter.sanitizeDecimalInput(it) },
-                    label = { Text("Planned personal spend (${prefs.currencySymbol})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Share this unique invitation link so authenticated Finsche users can view and join ${budget?.name ?: "this trip"}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FinscheAdaptiveColors.subText
+                    )
+                    Surface(
+                        color = FinscheAdaptiveColors.indigoSoft,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (inv.isRevoked) "Link revoked — generate a new link." else inv.shareUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (inv.isRevoked) FinscheExpense else FinscheAdaptiveColors.heading,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        TextButton(
+                            enabled = !inv.isRevoked,
+                            onClick = { clipboard.setText(AnnotatedString(inv.shareUrl)) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy")
+                        }
+                        TextButton(
+                            enabled = !inv.isRevoked,
+                            onClick = {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Join ${budget?.name ?: "Group Trip"} on Finsche")
+                                    putExtra(Intent.EXTRA_TEXT, "Join my group trip \"${budget?.name ?: "Trip"}\" on Finsche:\n${inv.shareUrl}")
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Share Trip Invitation"))
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share")
+                        }
+                    }
+                    if (isOwner) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.createOrGetInvitation(budgetId, forceNew = true) { newInv ->
+                                        activeInvite = newInv
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("New Link")
+                            }
+                            if (!inv.isRevoked) {
+                                TextButton(
+                                    onClick = { viewModel.revokeInvitation(inv.id) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Revoke", color = FinscheExpense)
+                                }
+                            }
+                        }
+                    }
+                }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.updateMemberPlannedBudget(member.id, amtText.toDoubleOrNull() ?: 0.0)
-                    editingMemberBudget = null
-                }) { Text("Save", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { editingMemberBudget = null }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { showShareDialog = false }) { Text("Done", fontWeight = FontWeight.Bold) } }
         )
     }
 
@@ -753,6 +1021,51 @@ fun BudgetDetailScreen(
                 }) { Text("Confirm & Settle", color = FinscheTealDark, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showSettleConfirmDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showCompleteBlockedDialog) {
+        GlassDialog(
+            onDismissRequest = { showCompleteBlockedDialog = false },
+            title = { Text("Settlements Still Pending") },
+            text = {
+                val pendingGet = detail.youWillGetTotal
+                val pendingOwe = detail.youOweTotal
+                val detailMsg = buildString {
+                    append("You cannot mark this trip as complete while settlements are still pending.")
+                    if (pendingGet >= 0.01) append("\n• You will get: ${CurrencyFormatter.format(pendingGet, prefs.currencySymbol)}")
+                    if (pendingOwe >= 0.01) append("\n• You owe: ${CurrencyFormatter.format(pendingOwe, prefs.currencySymbol)}")
+                    append("\n\nPlease complete every settlement first.")
+                }
+                Text(detailMsg, style = MaterialTheme.typography.bodyMedium, color = FinscheAdaptiveColors.subText)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCompleteBlockedDialog = false
+                    activeTab = 2 // jump straight to Settlement tab
+                }) {
+                    Text("View Settlements", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompleteBlockedDialog = false }) {
+                    Text("Close", color = FinscheAdaptiveColors.subText)
+                }
+            }
+        )
+    }
+
+    if (showCompleteConfirmDialog) {
+        ConfirmDialog(
+            title = "Mark Trip as Complete?",
+            message = "All settlements are cleared. Are you sure you want to mark \"${budget?.name ?: "this trip"}\" as complete?",
+            confirmText = "Mark Complete",
+            isDestructive = false,
+            onConfirm = {
+                showCompleteConfirmDialog = false
+                viewModel.setBudgetArchived(budgetId, true)
+            },
+            onDismiss = { showCompleteConfirmDialog = false }
         )
     }
 
@@ -803,12 +1116,11 @@ private fun DualLevelBudgetCard(
             )
             if (allocated > 0) {
                 Text("of ${CurrencyFormatter.format(allocated, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
-                LinearProgressIndicator(
-                    progress = { (spent / allocated).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
-                    color = barColor,
-                    trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                    strokeCap = StrokeCap.Round
+                GlassProgressIndicator(
+                    progress = (spent / allocated).toFloat().coerceIn(0f, 1f),
+                    height = 6.dp,
+                    startColor = barColor.copy(alpha = 0.82f),
+                    endColor = barColor
                 )
             }
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.subText, maxLines = 1, overflow = TextOverflow.Ellipsis)

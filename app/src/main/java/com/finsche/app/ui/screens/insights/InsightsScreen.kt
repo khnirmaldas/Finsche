@@ -69,6 +69,7 @@ import com.finsche.app.ui.components.ExpenseDonutChart
 import com.finsche.app.ui.components.FinscheCard
 import com.finsche.app.ui.components.IncomeExpenseBarChart
 import com.finsche.app.ui.components.TrendLineChart
+import com.finsche.app.ui.components.glass.GlassProgressIndicator
 import com.finsche.app.ui.screens.transactions.DatePickerField
 
 private sealed interface InsightsDestination {
@@ -106,7 +107,7 @@ fun InsightsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .statusBarsPadding()
     ) {
         when (val dest = current) {
@@ -359,12 +360,11 @@ private fun InsightsHomeDashboard(
                             Text("Allocated: ${CurrencyFormatter.format(state.personalBudgetAllocated, currencySymbol)}", style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.subText)
                             Text("Actual: ${CurrencyFormatter.format(state.personalBudgetActual, currencySymbol)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
                         }
-                        LinearProgressIndicator(
-                            progress = { if (state.personalBudgetAllocated > 0) (state.personalBudgetActual / state.personalBudgetAllocated).toFloat().coerceIn(0f, 1f) else 0f },
-                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                            color = if (state.personalBudgetOverspent > 0) FinscheExpense else FinscheTeal,
-                            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            strokeCap = StrokeCap.Round
+                        GlassProgressIndicator(
+                            progress = if (state.personalBudgetAllocated > 0) (state.personalBudgetActual / state.personalBudgetAllocated).toFloat().coerceIn(0f, 1f) else 0f,
+                            height = 7.dp,
+                            startColor = if (state.personalBudgetOverspent > 0) FinscheExpense.copy(alpha = 0.85f) else FinscheTeal.copy(alpha = 0.85f),
+                            endColor = if (state.personalBudgetOverspent > 0) FinscheExpense else FinscheTeal
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Budget saved: ${CurrencyFormatter.format(state.personalBudgetSaved, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheTealDark, fontWeight = FontWeight.SemiBold)

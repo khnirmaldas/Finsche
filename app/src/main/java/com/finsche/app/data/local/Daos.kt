@@ -75,6 +75,18 @@ interface CategoryDao {
     @Query("UPDATE categories SET name = :newName, iconName = :iconName, colorHex = :colorHex WHERE id = :id")
     suspend fun updateMeta(id: String, newName: String, iconName: String, colorHex: String)
 
+    @Query("UPDATE categories SET name = :newName, iconName = :iconName, colorHex = :colorHex, parentId = :parentId WHERE id = :id")
+    suspend fun updateDetails(id: String, newName: String, iconName: String, colorHex: String, parentId: String?)
+
+    @Query("UPDATE categories SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateSortOrder(id: String, sortOrder: Int)
+
+    @Query("SELECT * FROM categories WHERE parentId = :parentId ORDER BY sortOrder ASC, name ASC")
+    suspend fun getChildren(parentId: String): List<CategoryEntity>
+
+    @Query("SELECT MAX(sortOrder) FROM categories WHERE type = :type AND COALESCE(parentId, '') = COALESCE(:parentId, '')")
+    suspend fun getMaxSortOrder(type: String, parentId: String?): Int?
+
     @Query("DELETE FROM categories WHERE id = :id AND isSystem = 0")
     suspend fun deleteCustom(id: String)
 
@@ -192,8 +204,17 @@ interface BudgetMemberDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(members: List<BudgetMemberEntity>)
 
+    @Query("SELECT * FROM budget_members WHERE id = :memberId LIMIT 1")
+    suspend fun getById(memberId: String): BudgetMemberEntity?
+
     @Query("UPDATE budget_members SET plannedBudget = :plannedBudget WHERE id = :memberId")
     suspend fun updatePlannedBudget(memberId: String, plannedBudget: Double)
+
+    @Query("UPDATE budget_members SET displayName = :displayName, plannedBudget = :plannedBudget WHERE id = :memberId")
+    suspend fun updateDetails(memberId: String, displayName: String, plannedBudget: Double)
+
+    @Query("UPDATE budget_members SET role = :role WHERE id = :memberId")
+    suspend fun updateRole(memberId: String, role: String)
 
     @Query("DELETE FROM budget_members WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -209,6 +230,9 @@ interface GroupExpenseDao {
 
     @Query("SELECT * FROM group_expenses WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): GroupExpenseEntity?
+
+    @Query("SELECT * FROM group_expenses WHERE budgetId = :budgetId")
+    suspend fun getExpensesForBudget(budgetId: String): List<GroupExpenseEntity>
 
     @Query("SELECT COALESCE(SUM(amount), 0) FROM group_expenses WHERE budgetId = :budgetId")
     suspend fun getTotalSpentForBudget(budgetId: String): Double
@@ -228,6 +252,9 @@ interface ExpenseSplitDao {
     @Query("SELECT * FROM expense_splits")
     fun observeAllSplits(): Flow<List<ExpenseSplitEntity>>
 
+    @Query("SELECT * FROM expense_splits WHERE memberId = :memberId")
+    suspend fun getSplitsForMember(memberId: String): List<ExpenseSplitEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(splits: List<ExpenseSplitEntity>)
 
@@ -240,6 +267,9 @@ interface SettlementDao {
     @Query("SELECT * FROM settlements WHERE budgetId = :budgetId ORDER BY createdAtMs DESC")
     fun observeForBudget(budgetId: String): Flow<List<SettlementEntity>>
 
+    @Query("SELECT * FROM settlements WHERE budgetId = :budgetId")
+    suspend fun getForBudget(budgetId: String): List<SettlementEntity>
+
     @Query("SELECT * FROM settlements ORDER BY createdAtMs DESC")
     fun observeAll(): Flow<List<SettlementEntity>>
 
@@ -248,6 +278,27 @@ interface SettlementDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(entity: SettlementEntity): Long
+}
+
+@Dao
+interface GroupInvitationDao {
+    @Query("SELECT * FROM group_invitations WHERE budgetId = :budgetId ORDER BY createdAtMs DESC")
+    fun observeForBudget(budgetId: String): Flow<List<GroupInvitationEntity>>
+
+    @Query("SELECT * FROM group_invitations WHERE budgetId = :budgetId AND isRevoked = 0 ORDER BY createdAtMs DESC LIMIT 1")
+    suspend fun getLatestActiveForBudget(budgetId: String): GroupInvitationEntity?
+
+    @Query("SELECT * FROM group_invitations WHERE token = :token LIMIT 1")
+    suspend fun getByToken(token: String): GroupInvitationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(invitation: GroupInvitationEntity)
+
+    @Query("UPDATE group_invitations SET isRevoked = 1 WHERE id = :id")
+    suspend fun revoke(id: String)
+
+    @Query("UPDATE group_invitations SET acceptedCount = acceptedCount + 1 WHERE id = :id")
+    suspend fun incrementAccepted(id: String)
 }
 
 @Dao

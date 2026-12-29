@@ -7,6 +7,7 @@ import com.finsche.app.data.local.BudgetMemberEntity
 import com.finsche.app.data.local.CategoryEntity
 import com.finsche.app.data.local.ExpenseSplitEntity
 import com.finsche.app.data.local.GroupExpenseEntity
+import com.finsche.app.data.local.GroupInvitationEntity
 import com.finsche.app.data.local.NotificationEntity
 import com.finsche.app.data.local.ProfileEntity
 import com.finsche.app.data.local.RecurringTransactionEntity
@@ -27,6 +28,7 @@ import com.finsche.app.domain.model.ExpenseScope
 import com.finsche.app.domain.model.ExpenseSplit
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.GroupInvitation
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.RecurringStatus
 import com.finsche.app.domain.model.RecurringTransaction
@@ -70,7 +72,8 @@ fun CategoryEntity.toDomain() = Category(
     type = runCatching { CategoryType.valueOf(type) }.getOrDefault(CategoryType.EXPENSE),
     iconName = iconName,
     colorHex = colorHex,
-    isSystem = isSystem
+    isSystem = isSystem,
+    sortOrder = sortOrder
 )
 
 fun TransactionEntity.toDomain(accountNames: Map<String, String>) = FinscheTransaction(
@@ -182,7 +185,9 @@ fun GroupExpenseEntity.toDomain(splits: List<ExpenseSplit>) = GroupExpense(
     splitMethod = runCatching { SplitMethod.valueOf(splitMethod) }.getOrDefault(SplitMethod.EQUAL_SELECTED),
     splits = splits,
     linkedTransactionId = linkedTransactionId,
-    scope = runCatching { ExpenseScope.valueOf(expenseScope) }.getOrDefault(ExpenseScope.GROUP)
+    scope = runCatching { ExpenseScope.valueOf(expenseScope) }.getOrDefault(ExpenseScope.GROUP),
+    isLendBorrow = isLendBorrow,
+    dueDate = dueDate?.takeIf { it.isNotBlank() }?.let { runCatching { DateUtils.fromIso(it) }.getOrNull() }
 )
 
 fun SettlementEntity.toDomain() = SettlementRecord(
@@ -227,4 +232,15 @@ fun NotificationEntity.toDomain() = AppNotification(
     type = notificationType,
     isRead = isRead,
     createdAt = createdAt
+)
+
+fun GroupInvitationEntity.toDomain() = GroupInvitation(
+    id = id,
+    budgetId = budgetId,
+    token = token,
+    createdByUserId = createdByUserId,
+    createdAtMs = createdAtMs,
+    expiresAtMs = expiresAtMs,
+    isRevoked = isRevoked,
+    acceptedCount = acceptedCount
 )

@@ -17,6 +17,8 @@ import com.finsche.app.data.local.ExpenseSplitEntity
 import com.finsche.app.data.local.FinscheDatabase
 import com.finsche.app.data.local.GroupExpenseDao
 import com.finsche.app.data.local.GroupExpenseEntity
+import com.finsche.app.data.local.GroupInvitationDao
+import com.finsche.app.data.local.GroupInvitationEntity
 import com.finsche.app.data.local.NotificationDao
 import com.finsche.app.data.local.NotificationEntity
 import com.finsche.app.data.local.ProfileDao
@@ -43,13 +45,16 @@ import com.finsche.app.domain.model.CategoryType
 import com.finsche.app.domain.model.ExpenseScope
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.GroupInvitation
 import com.finsche.app.domain.model.LendCreditSummary
 import com.finsche.app.domain.model.LendOweDashboard
 import com.finsche.app.domain.model.LendOweItem
 import com.finsche.app.domain.model.LendOweKind
 import com.finsche.app.domain.model.LendOweStatus
 import com.finsche.app.domain.model.ParticipantLedgerRow
+import com.finsche.app.domain.model.ParticipantRemovalCheck
 import com.finsche.app.domain.model.PersonDebtSummary
+import com.finsche.app.domain.model.TripInvitePreview
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.RecurringStatus
 import com.finsche.app.domain.model.RecurringTransaction
@@ -62,6 +67,7 @@ import com.finsche.app.domain.model.UnifiedWalletSummary
 import com.finsche.app.domain.model.UserProfile
 import com.finsche.app.domain.usecase.BudgetCalculator
 import com.finsche.app.domain.usecase.GroupBalanceCalculator
+import com.finsche.app.domain.usecase.LendBorrowClassifier
 import com.finsche.app.domain.usecase.RecurrenceCalculator
 import com.finsche.app.domain.usecase.SplitCalculator
 import java.time.YearMonth
@@ -94,11 +100,27 @@ class FinscheRepository @Inject constructor(
     private val expenseSplitDao: ExpenseSplitDao,
     private val settlementDao: SettlementDao,
     private val recurringDao: RecurringDao,
-    private val notificationDao: NotificationDao
+    private val notificationDao: NotificationDao,
+    private val groupInvitationDao: GroupInvitationDao
 ) {
     suspend fun seedDefaultCategoriesIfNeeded() {
-        if (categoryDao.count() == 0 || categoryDao.getById("cat_exp_food_mess") == null) {
+        val needsSeed = categoryDao.count() == 0 ||
+            categoryDao.getById("cat_exp_personal") == null ||
+            categoryDao.getById("cat_exp_food_outside") == null ||
+            categoryDao.getById("cat_exp_tr_taxi") == null ||
+            categoryDao.getById("cat_exp_shop_acc") == null ||
+            categoryDao.getById("cat_exp_house_family") == null
+        if (needsSeed) {
             categoryDao.insertAllIgnore(DefaultCategories.all)
+            // Ensure Food default ordering is strictly: 1. Beverages, 2. Mess, 3. Groceries, 4. Outside food
+            val bev = categoryDao.getById("cat_exp_food_bev")
+            val mess = categoryDao.getById("cat_exp_food_mess")
+            if (bev != null && mess != null && mess.sortOrder < bev.sortOrder) {
+                categoryDao.updateSortOrder("cat_exp_food_bev", 11)
+                categoryDao.updateSortOrder("cat_exp_food_mess", 12)
+                categoryDao.updateSortOrder("cat_exp_food_groc", 13)
+                categoryDao.updateSortOrder("cat_exp_food_outside", 14)
+            }
         }
     }
 
@@ -206,9 +228,11 @@ class FinscheRepository @Inject constructor(
         require(userId.isNotBlank()) { "Please sign in to add a category" }
         val cleanName = name.trim()
         require(cleanName.isNotBlank()) { "Enter category name" }
-        val resolvedIcon = iconName ?: com.finsche.app.ui.components.categoryIconKeyForName(cleanName)
-        val resolvedColor = colorHex ?: com.finsche.app.ui.components.categoryColorHexForName(cleanName)
+        val resolvedIcon = iconName?.takeIf { it.isNotBlank() } ?: com.finsche.app.ui.components.categoryIconKeyForName(cleanName)
+        val resolvedColor = colorHex?.takeIf { it.isNotBlank() } ?: com.finsche.app.ui.components.categoryColorHexForName(cleanName)
         val catId = id ?: UUID.randomUUID().toString()
+        val existing = if (id != null) categoryDao.getById(id) else null
+        val order = existing?.sortOrder ?: ((categoryDao.getMaxSortOrder(type.name, parentId) ?: 0) + 1)
         categoryDao.upsert(
             CategoryEntity(
                 id = catId,
@@ -218,11 +242,89 @@ class FinscheRepository @Inject constructor(
                 type = type.name,
                 iconName = resolvedIcon,
                 colorHex = resolvedColor,
-                isSystem = false,
-                sortOrder = 99
+                isSystem = existing?.isSystem ?: false,
+                sortOrder = order
             )
         )
         catId
+    }
+
+    suspend fun createParentWithSubcategories(
+        userId: String,
+        name: String,
+        type: CategoryType,
+        iconName: String,
+        colorHex: String,
+        subcategories: List<Triple<String, String, String>> // (name, iconName, colorHex)
+    ): Result<String> = runCatching {
+        require(userId.isNotBlank()) { "Please sign in first" }
+        val cleanName = name.trim()
+        require(cleanName.isNotBlank()) { "Enter parent category name" }
+        val parentId = UUID.randomUUID().toString()
+        db.withTransaction {
+            val parentOrder = (categoryDao.getMaxSortOrder(type.name, null) ?: 0) + 1
+            categoryDao.upsert(
+                CategoryEntity(
+                    id = parentId,
+                    userId = userId,
+                    parentId = null,
+                    name = cleanName,
+                    type = type.name,
+                    iconName = iconName.ifBlank { com.finsche.app.ui.components.categoryIconKeyForName(cleanName) },
+                    colorHex = colorHex.ifBlank { com.finsche.app.ui.components.categoryColorHexForName(cleanName) },
+                    isSystem = false,
+                    sortOrder = parentOrder
+                )
+            )
+            subcategories.forEachIndexed { idx, (subName, subIcon, subColor) ->
+                val cleanSub = subName.trim()
+                if (cleanSub.isNotEmpty()) {
+                    categoryDao.upsert(
+                        CategoryEntity(
+                            id = UUID.randomUUID().toString(),
+                            userId = userId,
+                            parentId = parentId,
+                            name = cleanSub,
+                            type = type.name,
+                            iconName = subIcon.ifBlank { com.finsche.app.ui.components.categoryIconKeyForName(cleanSub) },
+                            colorHex = subColor.ifBlank { colorHex },
+                            isSystem = false,
+                            sortOrder = idx + 1
+                        )
+                    )
+                }
+            }
+        }
+        parentId
+    }
+
+    suspend fun updateCategoryDetails(
+        categoryId: String,
+        newName: String,
+        iconName: String,
+        colorHex: String,
+        parentId: String? = null
+    ): Result<Unit> = runCatching {
+        val clean = newName.trim()
+        require(clean.isNotBlank()) { "Enter a valid category name" }
+        val existing = categoryDao.getById(categoryId)
+            ?: throw IllegalStateException("Category not found")
+        val resolvedParent = if (existing.parentId == null) null else (parentId ?: existing.parentId)
+        categoryDao.updateDetails(
+            id = existing.id,
+            newName = clean,
+            iconName = iconName.ifBlank { existing.iconName },
+            colorHex = colorHex.ifBlank { existing.colorHex },
+            parentId = resolvedParent
+        )
+    }
+
+    suspend fun reorderCategories(orderedIds: List<String>): Result<Unit> = runCatching {
+        db.withTransaction {
+            orderedIds.forEachIndexed { index, id ->
+                categoryDao.updateSortOrder(id, index + 1)
+            }
+        }
     }
 
     suspend fun renameCategory(categoryId: String, newName: String): Result<Unit> = runCatching {
@@ -1011,11 +1113,18 @@ class FinscheRepository @Inject constructor(
     ): Result<String> = runCatching {
         require(userId.isNotBlank()) { "Please sign in to create a budget" }
         require(name.isNotBlank()) { "Enter a budget name" }
-        require(totalAllocated > 0) { "Allocated budget must be greater than zero" }
+        val isShared = type == BudgetType.GROUP || type == BudgetType.TRAVEL || type == BudgetType.EVENT || extraParticipants.isNotEmpty()
+        if (isShared) {
+            require(personalAllocated > 0) { "Enter your personal budget amount" }
+            if (totalAllocated > 0) {
+                require(personalAllocated <= totalAllocated) { "Personal budget cannot exceed overall group budget" }
+            }
+        } else {
+            require(totalAllocated > 0) { "Allocated budget must be greater than zero" }
+        }
         require(!endDate.isBefore(startDate)) { "End date cannot be before start date" }
 
         val budgetId = UUID.randomUUID().toString()
-        val isShared = type == BudgetType.GROUP || type == BudgetType.TRAVEL || type == BudgetType.EVENT || extraParticipants.isNotEmpty()
         db.withTransaction {
             budgetDao.upsert(
                 BudgetEntity(
@@ -1088,8 +1197,16 @@ class FinscheRepository @Inject constructor(
         eventCategory: String
     ): Result<Unit> = runCatching {
         require(name.isNotBlank()) { "Enter a budget name" }
-        require(totalAllocated > 0) { "Allocated budget must be greater than zero" }
         val existing = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
+        val isPersonal = existing.budgetType == BudgetType.PERSONAL.name && !existing.isShared
+        if (isPersonal) {
+            require(totalAllocated > 0) { "Allocated budget must be greater than zero" }
+        } else {
+            require(personalAllocated > 0) { "Enter your personal budget amount" }
+            if (totalAllocated > 0) {
+                require(personalAllocated <= totalAllocated) { "Personal budget cannot exceed overall group budget" }
+            }
+        }
         budgetDao.upsert(
             existing.copy(
                 name = name.trim(),
@@ -1112,6 +1229,74 @@ class FinscheRepository @Inject constructor(
 
     suspend fun updateMemberPlannedBudget(memberId: String, plannedBudget: Double) {
         budgetMemberDao.updatePlannedBudget(memberId, plannedBudget.coerceAtLeast(0.0))
+    }
+
+    suspend fun updateBudgetParticipant(
+        budgetId: String,
+        memberId: String,
+        displayName: String,
+        plannedBudget: Double,
+        actorUserId: String
+    ): Result<Unit> = runCatching {
+        val clean = displayName.trim()
+        require(clean.isNotBlank()) { "Participant name cannot be empty" }
+        val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
+        require(budget.ownerId == actorUserId) { "Only the group owner can edit participants" }
+        budgetMemberDao.updateDetails(memberId, clean, plannedBudget.coerceAtLeast(0.0))
+    }
+
+    suspend fun checkParticipantRemoval(
+        budgetId: String,
+        memberId: String
+    ): ParticipantRemovalCheck {
+        val members = budgetMemberDao.getMembers(budgetId).map { it.toDomain() }
+        val expensesRaw = groupExpenseDao.getExpensesForBudget(budgetId)
+        val splitsForMember = expenseSplitDao.getSplitsForMember(memberId)
+            .filter { s -> expensesRaw.any { it.id == s.groupExpenseId } }
+        val expenseIds = (expensesRaw.filter { it.paidByMemberId == memberId }.map { it.id } +
+            splitsForMember.map { it.groupExpenseId }).distinct()
+        val settlements = settlementDao.getForBudget(budgetId).map { it.toDomain() }
+        val settlementCount = settlements.count { it.fromMemberId == memberId || it.toMemberId == memberId }
+
+        val domainExpenses = expensesRaw.map { ge ->
+            ge.toDomain(expenseSplitDao.getSplitsForExpense(ge.id).map { it.toDomain() })
+        }
+        val netBalance = GroupBalanceCalculator.calculateMemberBalances(members, domainExpenses, settlements)
+            .firstOrNull { it.member.id == memberId }?.netBalance ?: 0.0
+
+        return ParticipantRemovalCheck(
+            expenseCount = expenseIds.size,
+            settlementCount = settlementCount,
+            netBalance = netBalance
+        )
+    }
+
+    /**
+     * Owner-only safe participant removal:
+     * - If the participant has NO expenses or settlements, removes them cleanly.
+     * - If they DO have financial history, marks role = "REMOVED" so every historical
+     *   expense, split, and settlement balance stays 100% intact and reconcilable.
+     */
+    suspend fun removeBudgetParticipant(
+        budgetId: String,
+        memberId: String,
+        actorUserId: String
+    ): Result<Boolean> = runCatching {
+        val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
+        require(budget.ownerId == actorUserId) { "Only the group creator can remove participants" }
+        val member = budgetMemberDao.getById(memberId) ?: throw IllegalStateException("Participant not found")
+        require(!member.isCurrentUser && !member.role.equals("OWNER", ignoreCase = true)) {
+            "The group owner cannot be removed"
+        }
+
+        val check = checkParticipantRemoval(budgetId, memberId)
+        if (check.hasHistory) {
+            budgetMemberDao.updateRole(memberId, "REMOVED")
+            true // preserved history
+        } else {
+            budgetMemberDao.deleteById(memberId)
+            false // deleted cleanly
+        }
     }
 
     suspend fun addBudgetParticipant(
@@ -1173,7 +1358,9 @@ class FinscheRepository @Inject constructor(
         customAmounts: Map<String, Double> = emptyMap(),
         percentages: Map<String, Double> = emptyMap(),
         headcountOverride: Int? = null,
-        expenseScope: ExpenseScope = ExpenseScope.GROUP
+        expenseScope: ExpenseScope = ExpenseScope.GROUP,
+        isLendBorrow: Boolean = false,
+        dueDate: LocalDate? = null
     ): Result<String> = runCatching {
         require(userId.isNotBlank()) { "Please sign in to add a group expense" }
         require(amount > 0) { "Amount must be greater than zero" }
@@ -1233,7 +1420,9 @@ class FinscheRepository @Inject constructor(
                     expenseDate = DateUtils.toIso(date),
                     splitMethod = splitMethod.name,
                     linkedTransactionId = linkedTxId,
-                    expenseScope = expenseScope.name
+                    expenseScope = expenseScope.name,
+                    isLendBorrow = isLendBorrow,
+                    dueDate = dueDate?.let { DateUtils.toIso(it) }
                 )
             )
             if (splits.isNotEmpty()) {
@@ -1300,6 +1489,242 @@ class FinscheRepository @Inject constructor(
             expenseSplitDao.deleteForExpense(expenseId)
             groupExpenseDao.deleteById(expenseId)
         }
+    }
+
+    /**
+     * Updates an existing group/event expense IN PLACE (never duplicates!):
+     * - Recalculates splits across added/removed participants using integer paise precision
+     * - Reverses & reapplies the linked wallet transaction atomically if payer/amount changed
+     * - Preserves isLendBorrow and dueDate cleanly
+     */
+    suspend fun updateGroupExpense(
+        userId: String,
+        expenseId: String,
+        paidByMember: BudgetMember,
+        categoryName: String,
+        description: String,
+        amount: Double,
+        date: LocalDate,
+        splitMethod: SplitMethod,
+        selectedMembers: List<BudgetMember>,
+        customAmounts: Map<String, Double> = emptyMap(),
+        percentages: Map<String, Double> = emptyMap(),
+        headcountOverride: Int? = null,
+        expenseScope: ExpenseScope = ExpenseScope.GROUP
+    ): Result<Unit> = runCatching {
+        require(userId.isNotBlank()) { "Please sign in to edit this expense" }
+        require(amount > 0) { "Amount must be greater than zero" }
+        require(description.isNotBlank()) { "Enter a short description" }
+
+        val existing = groupExpenseDao.getById(expenseId) ?: throw IllegalStateException("Expense not found")
+        val splits = if (expenseScope == ExpenseScope.PERSONAL) {
+            emptyList()
+        } else {
+            SplitCalculator.calculateSplits(
+                groupExpenseId = expenseId,
+                totalAmount = amount,
+                payerMemberId = paidByMember.id,
+                method = splitMethod,
+                selectedMembers = selectedMembers,
+                customAmounts = customAmounts,
+                percentages = percentages,
+                headcountOverride = headcountOverride
+            ).getOrThrow()
+        }
+
+        val resolvedWalletId = if (paidByMember.isCurrentUser) {
+            existing.linkedTransactionId?.let { transactionDao.getById(it)?.bankAccountId }
+                ?: ensureUnifiedWalletId(userId, paidByMember.displayName)
+        } else null
+
+        db.withTransaction {
+            val prevTx = existing.linkedTransactionId?.let { transactionDao.getById(it) }
+            var newLinkedTxId = existing.linkedTransactionId
+
+            if (paidByMember.isCurrentUser && !resolvedWalletId.isNullOrBlank()) {
+                if (prevTx != null) {
+                    // Reverse previous deduction and apply updated amount on the same linked transaction
+                    bankAccountDao.adjustBalance(prevTx.bankAccountId, prevTx.amount)
+                    transactionDao.upsert(
+                        prevTx.copy(
+                            categoryName = categoryName,
+                            title = description.trim(),
+                            amount = amount,
+                            notes = if (expenseScope == ExpenseScope.PERSONAL) "Personal event expense" else "Group budget expense",
+                            txDate = DateUtils.toIso(date)
+                        )
+                    )
+                    bankAccountDao.adjustBalance(prevTx.bankAccountId, -amount)
+                } else {
+                    newLinkedTxId = UUID.randomUUID().toString()
+                    transactionDao.upsert(
+                        TransactionEntity(
+                            id = newLinkedTxId,
+                            userId = userId,
+                            bankAccountId = resolvedWalletId,
+                            categoryName = categoryName,
+                            transactionType = TransactionType.EXPENSE.name,
+                            title = description.trim(),
+                            amount = amount,
+                            notes = if (expenseScope == ExpenseScope.PERSONAL) "Personal event expense" else "Group budget expense",
+                            txDate = DateUtils.toIso(date),
+                            budgetId = existing.budgetId,
+                            groupExpenseId = expenseId
+                        )
+                    )
+                    bankAccountDao.adjustBalance(resolvedWalletId, -amount)
+                }
+            } else if (prevTx != null) {
+                // Payer changed from current user to someone else -> restore wallet balance & drop linked tx
+                bankAccountDao.adjustBalance(prevTx.bankAccountId, prevTx.amount)
+                transactionDao.deleteById(prevTx.id)
+                newLinkedTxId = null
+            }
+
+            groupExpenseDao.upsert(
+                existing.copy(
+                    paidByMemberId = paidByMember.id,
+                    paidByName = paidByMember.displayName,
+                    categoryName = categoryName,
+                    description = description.trim(),
+                    amount = amount,
+                    expenseDate = DateUtils.toIso(date),
+                    splitMethod = splitMethod.name,
+                    linkedTransactionId = newLinkedTxId,
+                    expenseScope = expenseScope.name
+                )
+            )
+            expenseSplitDao.deleteForExpense(expenseId)
+            if (splits.isNotEmpty()) {
+                expenseSplitDao.insertAll(
+                    splits.map { s ->
+                        ExpenseSplitEntity(
+                            id = s.id,
+                            groupExpenseId = expenseId,
+                            memberId = s.memberId,
+                            memberName = s.memberName,
+                            owedAmount = s.owedAmount,
+                            percentage = s.percentage,
+                            isPayer = s.isPayer
+                        )
+                    }
+                )
+            }
+        }
+        checkAndEmitPersonalBudgetAlerts(userId, YearMonth.from(date))
+    }
+
+    // --- Shareable Group Trip Invitations & Joining ---
+
+    fun observeGroupInvitations(budgetId: String): Flow<List<GroupInvitation>> =
+        groupInvitationDao.observeForBudget(budgetId).map { list -> list.map { it.toDomain() } }
+
+    suspend fun createOrGetGroupInvitation(
+        userId: String,
+        budgetId: String,
+        forceNew: Boolean = false,
+        validDays: Int = 30
+    ): Result<GroupInvitation> = runCatching {
+        val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Group budget not found")
+        require(budget.ownerId == userId) { "Only the group creator can manage invitation links" }
+
+        val now = System.currentTimeMillis()
+        if (!forceNew) {
+            val active = groupInvitationDao.getLatestActiveForBudget(budgetId)
+            if (active != null && active.expiresAtMs > now) {
+                return@runCatching active.toDomain()
+            }
+        } else {
+            // Revoke previous active link before rotating
+            groupInvitationDao.getLatestActiveForBudget(budgetId)?.let {
+                groupInvitationDao.revoke(it.id)
+            }
+        }
+
+        val bytes = ByteArray(18)
+        java.security.SecureRandom().nextBytes(bytes)
+        val token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val entity = GroupInvitationEntity(
+            id = UUID.randomUUID().toString(),
+            budgetId = budgetId,
+            token = token,
+            createdByUserId = userId,
+            createdAtMs = now,
+            expiresAtMs = now + validDays.toLong() * 86_400_000L,
+            isRevoked = false,
+            acceptedCount = 0
+        )
+        groupInvitationDao.upsert(entity)
+        entity.toDomain()
+    }
+
+    suspend fun revokeGroupInvitation(userId: String, invitationId: String): Result<Unit> = runCatching {
+        groupInvitationDao.revoke(invitationId)
+    }
+
+    suspend fun lookupInvitationByToken(userId: String, token: String): Result<TripInvitePreview> = runCatching {
+        val clean = token.trim()
+        require(clean.isNotBlank()) { "Invalid invitation link" }
+        val inv = groupInvitationDao.getByToken(clean)
+            ?: throw IllegalStateException("Invitation link not found or not yet synced. Ensure you're connected and try again.")
+        val budget = budgetDao.getById(inv.budgetId) ?: throw IllegalStateException("This trip no longer exists")
+        val members = budgetMemberDao.getMembers(budget.id).filter { !it.role.equals("REMOVED", ignoreCase = true) }
+        val alreadyMember = userId.isNotBlank() && members.any { it.userId == userId }
+        val expiredOrRevoked = inv.isRevoked || System.currentTimeMillis() > inv.expiresAtMs
+        TripInvitePreview(
+            token = inv.token,
+            budgetId = budget.id,
+            tripName = budget.name,
+            tripDescription = budget.description,
+            startDate = DateUtils.fromIso(budget.startDate),
+            endDate = DateUtils.fromIso(budget.endDate),
+            memberCount = members.size,
+            totalBudget = budget.totalAllocated,
+            currencySymbol = budget.currencySymbol.ifBlank { "₹" },
+            isAlreadyMember = alreadyMember,
+            isExpiredOrRevoked = expiredOrRevoked
+        )
+    }
+
+    suspend fun joinGroupTripByToken(
+        userId: String,
+        userName: String,
+        token: String
+    ): Result<String> = runCatching {
+        require(userId.isNotBlank()) { "Please sign in to join this trip" }
+        val inv = groupInvitationDao.getByToken(token.trim())
+            ?: throw IllegalStateException("Invitation link not found")
+        require(!inv.isRevoked) { "This invitation link has been revoked by the group owner" }
+        require(System.currentTimeMillis() <= inv.expiresAtMs) { "This invitation link has expired" }
+
+        db.withTransaction {
+            val existingMembers = budgetMemberDao.getMembers(inv.budgetId)
+            val already = existingMembers.firstOrNull { it.userId == userId }
+            if (already != null) {
+                if (already.role.equals("REMOVED", ignoreCase = true)) {
+                    budgetMemberDao.updateRole(already.id, "MEMBER")
+                }
+            } else {
+                budgetMemberDao.upsert(
+                    BudgetMemberEntity(
+                        id = UUID.randomUUID().toString(),
+                        budgetId = inv.budgetId,
+                        userId = userId,
+                        displayName = userName.ifBlank { "Member" },
+                        role = "MEMBER",
+                        isExternal = false,
+                        isCurrentUser = true,
+                        plannedBudget = 0.0
+                    )
+                )
+                groupInvitationDao.incrementAccepted(inv.id)
+                val budget = budgetDao.getById(inv.budgetId)
+                if (budget != null && !budget.isShared) {
+                    budgetDao.upsert(budget.copy(isShared = true))
+                }
+            }
+        }
+        inv.budgetId
     }
 
     /**
@@ -1628,9 +2053,9 @@ class FinscheRepository @Inject constructor(
         }
 
     /**
-     * Builds the dedicated Lend / Owe dashboard from real group_expenses, expense_splits,
-     * and confirmed settlements. Applies repayments FIFO per participant per budget so every
-     * item displays exact Share / Repaid / Outstanding and accurate status badges.
+     * Builds the dedicated Lend & Borrow dashboard strictly from records explicitly flagged
+     * with isLendBorrow = true ("I Lent Money" or "I Borrowed Money").
+     * Normal group, trip, tour, hotel, food, and transport expenses are NEVER included here.
      */
     fun observeLendOweDashboard(userId: String): Flow<LendOweDashboard> =
         combine(
@@ -1640,208 +2065,27 @@ class FinscheRepository @Inject constructor(
             expenseSplitDao.observeAllSplits(),
             settlementDao.observeAll()
         ) { budgets, allMembers, allExpenses, allSplits, allSettlements ->
+            val budgetIds = budgets.map { it.id }.toSet()
             val splitsByExpense = allSplits.groupBy { it.groupExpenseId }
-            val membersByBudget = allMembers.groupBy { it.budgetId }
-            val expensesByBudget = allExpenses.groupBy { it.budgetId }
-            val settlementsByBudget = allSettlements.groupBy { it.budgetId }
-
-            val items = mutableListOf<LendOweItem>()
-            val receivablePeople = mutableSetOf<String>()
-            val payablePeople = mutableSetOf<String>()
-            var totalWillReceive = 0.0
-            var totalNeedToPay = 0.0
-
-            budgets.forEach { budget ->
-                val members = membersByBudget[budget.id].orEmpty().map { it.toDomain() }
-                val memberMap = members.associateBy { it.id }
-                val currentUserMember = members.firstOrNull { it.isCurrentUser } ?: return@forEach
-                val budgetExpenses = expensesByBudget[budget.id].orEmpty()
-                    .map { exp -> exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() }) }
-                    .sortedBy { it.date }
-                val budgetSettlements = settlementsByBudget[budget.id].orEmpty()
-                    .map { it.toDomain() }
-                    .filter { it.status == "CONFIRMED" }
-
-                // Available repayment pools per member in this budget
-                val receivePool = mutableMapOf<String, Double>() // fromMemberId -> amount they paid user
-                val payPool = mutableMapOf<String, Double>()     // toMemberId -> amount user paid them
-                budgetSettlements.forEach { s ->
-                    if (s.toMemberId == currentUserMember.id) {
-                        receivePool[s.fromMemberId] = (receivePool[s.fromMemberId] ?: 0.0) + s.amount
-                    } else if (s.fromMemberId == currentUserMember.id) {
-                        payPool[s.toMemberId] = (payPool[s.toMemberId] ?: 0.0) + s.amount
-                    }
+            val membersByBudget = allMembers
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) -> list.map { it.toDomain() } }
+            val expensesByBudget = allExpenses
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) ->
+                    list.map { exp -> exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() }) }
                 }
+            val settlementsByBudget = allSettlements
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) -> list.map { it.toDomain() } }
 
-                budgetExpenses.forEach { exp ->
-                    val userPaid = exp.paidByMemberId == currentUserMember.id
-                    val userSplit = exp.splits.firstOrNull { it.memberId == currentUserMember.id }
-                    val userShare = userSplit?.owedAmount ?: 0.0
-                    val otherSplits = exp.splits.filter { it.memberId != currentUserMember.id }
-
-                    val kind = when {
-                        userPaid && otherSplits.size == 1 && userShare < 0.01 -> LendOweKind.DIRECT_LENT
-                        !userPaid && userSplit != null -> LendOweKind.DIRECT_OWE
-                        userPaid && otherSplits.isNotEmpty() -> LendOweKind.SHARED_EXPENSE
-                        else -> return@forEach
-                    }
-
-                    val participantRows = mutableListOf<ParticipantLedgerRow>()
-                    val relatedRepayments = mutableListOf<SettlementRecord>()
-
-                    if (kind == LendOweKind.DIRECT_OWE) {
-                        val payer = memberMap[exp.paidByMemberId] ?: BudgetMember(
-                            id = exp.paidByMemberId,
-                            budgetId = budget.id,
-                            displayName = exp.paidByName
-                        )
-                        val avail = payPool[payer.id] ?: 0.0
-                        val applied = minOf(avail, userShare)
-                        payPool[payer.id] = (avail - applied).coerceAtLeast(0.0)
-                        val out = (userShare - applied).coerceAtLeast(0.0)
-                        participantRows.add(
-                            ParticipantLedgerRow(
-                                member = currentUserMember,
-                                isCurrentUser = true,
-                                share = userShare,
-                                repaid = applied,
-                                outstanding = out
-                            )
-                        )
-                        relatedRepayments.addAll(budgetSettlements.filter { it.toMemberId == payer.id && it.fromMemberId == currentUserMember.id })
-
-                        val status = when {
-                            out < 0.01 -> LendOweStatus.SETTLED
-                            applied > 0.01 -> LendOweStatus.PARTIALLY_PAID
-                            else -> LendOweStatus.PENDING
-                        }
-                        if (out >= 0.01) {
-                            totalNeedToPay += out
-                            payablePeople.add(payer.displayName.lowercase())
-                        }
-                        items.add(
-                            LendOweItem(
-                                groupExpenseId = exp.id,
-                                budgetId = budget.id,
-                                kind = kind,
-                                title = "I Owe to ${payer.displayName}",
-                                categoryName = exp.categoryName,
-                                counterpartySummary = payer.displayName,
-                                primaryPersonName = payer.displayName,
-                                date = exp.date,
-                                totalAmount = userShare,
-                                userShare = userShare,
-                                totalRepaid = applied,
-                                outstandingAmount = out,
-                                status = status,
-                                participants = participantRows,
-                                repayments = relatedRepayments,
-                                linkedTransactionId = exp.linkedTransactionId,
-                                currentUserMember = currentUserMember,
-                                counterpartyMember = payer
-                            )
-                        )
-                    } else {
-                        // DIRECT_LENT or SHARED_EXPENSE (user paid)
-                        if (userShare >= 0.01) {
-                            participantRows.add(
-                                ParticipantLedgerRow(
-                                    member = currentUserMember,
-                                    isCurrentUser = true,
-                                    share = userShare,
-                                    repaid = 0.0,
-                                    outstanding = 0.0
-                                )
-                            )
-                        }
-                        var totalOwedByOthers = 0.0
-                        var totalRepaidByOthers = 0.0
-                        var totalOutstandingOthers = 0.0
-                        val otherNames = mutableListOf<String>()
-
-                        otherSplits.forEach { split ->
-                            val member = memberMap[split.memberId] ?: BudgetMember(
-                                id = split.memberId,
-                                budgetId = budget.id,
-                                displayName = split.memberName
-                            )
-                            otherNames.add(member.displayName)
-                            val avail = receivePool[member.id] ?: 0.0
-                            val applied = minOf(avail, split.owedAmount)
-                            receivePool[member.id] = (avail - applied).coerceAtLeast(0.0)
-                            val out = (split.owedAmount - applied).coerceAtLeast(0.0)
-                            totalOwedByOthers += split.owedAmount
-                            totalRepaidByOthers += applied
-                            totalOutstandingOthers += out
-                            participantRows.add(
-                                ParticipantLedgerRow(
-                                    member = member,
-                                    isCurrentUser = false,
-                                    share = split.owedAmount,
-                                    repaid = applied,
-                                    outstanding = out
-                                )
-                            )
-                            relatedRepayments.addAll(
-                                budgetSettlements.filter { it.fromMemberId == member.id && it.toMemberId == currentUserMember.id }
-                            )
-                            if (out >= 0.01) {
-                                receivablePeople.add(member.displayName.lowercase())
-                            }
-                        }
-
-                        if (totalOutstandingOthers >= 0.01) {
-                            totalWillReceive += totalOutstandingOthers
-                        }
-
-                        val status = when {
-                            totalOutstandingOthers < 0.01 -> LendOweStatus.SETTLED
-                            totalRepaidByOthers > 0.01 -> LendOweStatus.PARTIALLY_PAID
-                            else -> LendOweStatus.PENDING
-                        }
-                        val summaryNames = when {
-                            otherNames.size <= 2 -> otherNames.joinToString(", ")
-                            else -> "${otherNames.take(2).joinToString(", ")} + ${otherNames.size - 2} other${if (otherNames.size - 2 > 1) "s" else ""}"
-                        }
-                        val primaryName = otherNames.firstOrNull().orEmpty()
-                        val displayTitle = when {
-                            kind == LendOweKind.DIRECT_LENT -> "Lent to $primaryName"
-                            exp.description.isBlank() || exp.description.equals(exp.categoryName, ignoreCase = true) -> exp.categoryName
-                            exp.description.startsWith(exp.categoryName, ignoreCase = true) -> exp.description
-                            else -> "${exp.categoryName} — ${exp.description}"
-                        }
-                        items.add(
-                            LendOweItem(
-                                groupExpenseId = exp.id,
-                                budgetId = budget.id,
-                                kind = kind,
-                                title = displayTitle,
-                                categoryName = exp.categoryName,
-                                counterpartySummary = summaryNames,
-                                primaryPersonName = primaryName,
-                                date = exp.date,
-                                totalAmount = exp.amount,
-                                userShare = userShare,
-                                totalRepaid = totalRepaidByOthers,
-                                outstandingAmount = totalOutstandingOthers,
-                                status = status,
-                                participants = participantRows,
-                                repayments = relatedRepayments.distinctBy { it.id },
-                                linkedTransactionId = exp.linkedTransactionId,
-                                currentUserMember = currentUserMember,
-                                counterpartyMember = participantRows.firstOrNull { !it.isCurrentUser }?.member
-                            )
-                        )
-                    }
-                }
-            }
-
-            LendOweDashboard(
-                willReceiveTotal = totalWillReceive,
-                willReceivePeopleCount = receivablePeople.size,
-                needToPayTotal = totalNeedToPay,
-                needToPayPeopleCount = payablePeople.size,
-                items = items.sortedByDescending { it.date }
+            LendBorrowClassifier.calculateDashboard(
+                membersByBudget = membersByBudget,
+                expensesByBudget = expensesByBudget,
+                settlementsByBudget = settlementsByBudget
             )
         }
 
@@ -1896,9 +2140,12 @@ class FinscheRepository @Inject constructor(
                 val members = membersByBudget[budget.id].orEmpty().map { it.toDomain() }
                 val currentUserMember = members.firstOrNull { it.isCurrentUser } ?: return@forEach
                 if (members.size <= 1) return@forEach
-                val expenses = expensesByBudget[budget.id].orEmpty().map { exp ->
-                    exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() })
-                }
+                val expenses = expensesByBudget[budget.id].orEmpty()
+                    .filter { it.isLendBorrow }
+                    .map { exp ->
+                        exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() })
+                    }
+                if (expenses.isEmpty()) return@forEach
                 val settlements = settlementsByBudget[budget.id].orEmpty().map { it.toDomain() }
                 val balances = GroupBalanceCalculator.calculateMemberBalances(members, expenses, settlements)
                 val suggestions = GroupBalanceCalculator.calculateUserSettlements(balances, currentUserMember.id)
@@ -2041,7 +2288,8 @@ class FinscheRepository @Inject constructor(
         amount: Double,
         isLent: Boolean,
         date: LocalDate,
-        notes: String
+        notes: String,
+        dueDate: LocalDate? = null
     ): Result<String> = runCatching {
         val cleanPerson = personName.trim()
         require(userId.isNotBlank()) { "Please sign in first" }
@@ -2070,7 +2318,9 @@ class FinscheRepository @Inject constructor(
             amount = amount,
             date = date,
             splitMethod = SplitMethod.EQUAL_SELECTED,
-            selectedMembers = if (isLent) listOf(other) else listOf(currentMember)
+            selectedMembers = if (isLent) listOf(other) else listOf(currentMember),
+            isLendBorrow = true,
+            dueDate = dueDate
         ).getOrThrow()
     }
 
@@ -2092,7 +2342,8 @@ class FinscheRepository @Inject constructor(
         isLent: Boolean,
         friendNames: List<String>,
         splitMethod: SplitMethod = SplitMethod.EQUAL_SELECTED,
-        customSharesByName: Map<String, Double> = emptyMap()
+        customSharesByName: Map<String, Double> = emptyMap(),
+        dueDate: LocalDate? = null
     ): Result<Unit> = runCatching {
         require(amount > 0) { "Amount must be greater than zero" }
         val cleanFriends = friendNames.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
@@ -2226,7 +2477,9 @@ class FinscheRepository @Inject constructor(
                     amount = amount,
                     expenseDate = isoDate,
                     splitMethod = if (isDirectLendOrOwe) SplitMethod.EQUAL_SELECTED.name else splitMethod.name,
-                    linkedTransactionId = newLinkedTxId
+                    linkedTransactionId = newLinkedTxId,
+                    isLendBorrow = isDirectLendOrOwe,
+                    dueDate = if (isDirectLendOrOwe) dueDate?.let { DateUtils.toIso(it) } else null
                 )
             )
             expenseSplitDao.deleteForExpense(groupExpenseId)
@@ -2316,46 +2569,12 @@ class FinscheRepository @Inject constructor(
 
     // --- Lend / Credit Summary (live aggregation across all group budgets & credit/debt transactions) ---
     fun observeLendCreditSummary(userId: String): Flow<LendCreditSummary> =
-        combine(
-            budgetDao.observeBudgets(userId),
-            budgetMemberDao.observeAllMembers(),
-            groupExpenseDao.observeAllExpenses(),
-            expenseSplitDao.observeAllSplits(),
-            settlementDao.observeAll()
-        ) { budgets, allMembers, allExpenses, allSplits, allSettlements ->
-            var totalLent = 0.0
-            var totalOwe = 0.0
-            var pendingCount = 0
-
-            val splitsByExpense = allSplits.groupBy { it.groupExpenseId }
-            val membersByBudget = allMembers.groupBy { it.budgetId }
-            val expensesByBudget = allExpenses.groupBy { it.budgetId }
-            val settlementsByBudget = allSettlements.groupBy { it.budgetId }
-
-            budgets.forEach { budget ->
-                val members = membersByBudget[budget.id].orEmpty().map { it.toDomain() }
-                if (members.size <= 1) return@forEach
-                val expenses = expensesByBudget[budget.id].orEmpty().map { exp ->
-                    exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() })
-                }
-                val settlements = settlementsByBudget[budget.id].orEmpty().map { it.toDomain() }
-                val balances = GroupBalanceCalculator.calculateMemberBalances(members, expenses, settlements)
-                val currentMemberId = members.firstOrNull { it.isCurrentUser }?.id
-                val suggestions = GroupBalanceCalculator.calculateUserSettlements(balances, currentMemberId)
-                suggestions.forEach { s ->
-                    if (s.direction == SettlementDirection.RECEIVE) {
-                        totalLent += s.amount
-                    } else {
-                        totalOwe += s.amount
-                    }
-                    pendingCount++
-                }
-            }
-
+        observeLendOweDashboard(userId).map { dash ->
+            val pendingCount = dash.items.count { it.status != LendOweStatus.SETTLED }
             LendCreditSummary(
-                totalLent = totalLent,
-                totalOwe = totalOwe,
-                pendingRepaymentsAmount = totalLent + totalOwe,
+                totalLent = dash.willReceiveTotal,
+                totalOwe = dash.needToPayTotal,
+                pendingRepaymentsAmount = dash.willReceiveTotal + dash.needToPayTotal,
                 pendingRepaymentsCount = pendingCount
             )
         }

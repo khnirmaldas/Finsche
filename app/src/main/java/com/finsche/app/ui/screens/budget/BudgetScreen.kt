@@ -85,6 +85,8 @@ import com.finsche.app.ui.components.EmptyStateCard
 import com.finsche.app.ui.components.FinscheCard
 import com.finsche.app.ui.components.categoryColorForName
 import com.finsche.app.ui.components.categoryIconForName
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
+import com.finsche.app.ui.components.glass.GlassProgressIndicator
 import java.time.LocalDate
 
 private val BudgetAmber = Color(0xFFF59E0B)
@@ -146,7 +148,7 @@ fun BudgetScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .statusBarsPadding()
     ) {
         // Header
@@ -400,7 +402,7 @@ fun BudgetScreen(
         ModalBottomSheet(
             onDismissRequest = { showCreateChooser = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = LocalLiquidGlassTokens.current.strongFillTop,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
@@ -511,15 +513,11 @@ private fun PersonalBudgetOverviewCard(
                     )
                 }
             }
-            LinearProgressIndicator(
-                progress = { if (allocated > 0) (spent / allocated).toFloat().coerceIn(0f, 1f) else 0f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(9.dp)
-                    .clip(RoundedCornerShape(6.dp)),
-                color = barColor,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                strokeCap = StrokeCap.Round
+            GlassProgressIndicator(
+                progress = if (allocated > 0) (spent / allocated).toFloat().coerceIn(0f, 1f) else 0f,
+                height = 9.dp,
+                startColor = barColor.copy(alpha = 0.85f),
+                endColor = barColor
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
@@ -593,15 +591,11 @@ private fun PersonalBudgetCard(
                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(18.dp))
             }
 
-            LinearProgressIndicator(
-                progress = { budget.utilizationFraction.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(5.dp)),
-                color = barColor,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                strokeCap = StrokeCap.Round
+            GlassProgressIndicator(
+                progress = budget.utilizationFraction.coerceIn(0f, 1f),
+                height = 7.dp,
+                startColor = barColor.copy(alpha = 0.85f),
+                endColor = barColor
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -743,7 +737,11 @@ private fun GroupEventBudgetCard(
                 Column {
                     Text("Overall", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.mutedText)
                     Text(
-                        "${CurrencyFormatter.format(budget.totalSpent, currencySymbol)} / ${CurrencyFormatter.format(budget.totalAllocated, currencySymbol)}",
+                        if (budget.totalAllocated > 0) {
+                            "${CurrencyFormatter.format(budget.totalSpent, currencySymbol)} / ${CurrencyFormatter.format(budget.totalAllocated, currencySymbol)}"
+                        } else {
+                            "Spent ${CurrencyFormatter.format(budget.totalSpent, currencySymbol)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = FinscheAdaptiveColors.heading
@@ -762,26 +760,42 @@ private fun GroupEventBudgetCard(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { budget.utilizationFraction.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(5.dp)),
-                color = barColor,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                strokeCap = StrokeCap.Round
+            GlassProgressIndicator(
+                progress = budget.utilizationFraction.coerceIn(0f, 1f),
+                height = 7.dp,
+                startColor = barColor.copy(alpha = 0.85f),
+                endColor = barColor
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (budget.remaining >= 0) "Remaining ${CurrencyFormatter.format(budget.remaining, currencySymbol)}"
-                    else "Over by ${CurrencyFormatter.format(-budget.remaining, currencySymbol)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (budget.remaining >= 0) FinscheAdaptiveColors.subText else BudgetRed,
-                    fontWeight = FontWeight.Medium
-                )
-                Text("${budget.utilizationPercent}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = barColor)
+                when {
+                    budget.totalAllocated <= 0 -> {
+                        Text(
+                            "No group limit set",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FinscheAdaptiveColors.subText,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    budget.remaining >= 0 -> {
+                        Text(
+                            "Remaining ${CurrencyFormatter.format(budget.remaining, currencySymbol)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = FinscheAdaptiveColors.subText,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text("${budget.utilizationPercent}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = barColor)
+                    }
+                    else -> {
+                        Text(
+                            "Over by ${CurrencyFormatter.format(-budget.remaining, currencySymbol)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BudgetRed,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text("${budget.utilizationPercent}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = barColor)
+                    }
+                }
             }
         }
     }

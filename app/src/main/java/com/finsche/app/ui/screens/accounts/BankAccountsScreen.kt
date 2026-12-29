@@ -87,7 +87,7 @@ fun BankAccountsScreen(
     var historyAccount by remember { mutableStateOf<BankAccount?>(null) }
 
     Scaffold(
-        containerColor = FinscheBackground,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {

@@ -520,30 +520,53 @@ fun TransactionsScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Side-by-side summary cards
+                        // Explicit 2x2 summary grid: Total Lent/Borrowed & Pending Receive/Repay
                         item(key = "lend_summary") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                LendOweSummaryCard(
-                                    title = "I Will Receive",
-                                    amount = CurrencyFormatter.format(lendOweDashboard.willReceiveTotal, prefs.currencySymbol),
-                                    subtitle = if (lendOweDashboard.willReceivePeopleCount == 1) "From 1 person"
-                                    else "From ${lendOweDashboard.willReceivePeopleCount} people",
-                                    accent = TxDarkColors.Green,
-                                    icon = Icons.Rounded.ArrowDownward,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                LendOweSummaryCard(
-                                    title = "I Need to Pay",
-                                    amount = CurrencyFormatter.format(lendOweDashboard.needToPayTotal, prefs.currencySymbol),
-                                    subtitle = if (lendOweDashboard.needToPayPeopleCount == 1) "To 1 person"
-                                    else "To ${lendOweDashboard.needToPayPeopleCount} people",
-                                    accent = TxDarkColors.Coral,
-                                    icon = Icons.Rounded.ArrowUpward,
-                                    modifier = Modifier.weight(1f)
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    LendOweSummaryCard(
+                                        title = "Total Money Lent",
+                                        amount = CurrencyFormatter.format(lendOweDashboard.totalMoneyLent, prefs.currencySymbol),
+                                        subtitle = "Explicitly lent",
+                                        accent = TxDarkColors.Green,
+                                        icon = Icons.Rounded.ArrowUpward,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    LendOweSummaryCard(
+                                        title = "Total Money Borrowed",
+                                        amount = CurrencyFormatter.format(lendOweDashboard.totalMoneyBorrowed, prefs.currencySymbol),
+                                        subtitle = "Explicitly borrowed",
+                                        accent = TxDarkColors.Coral,
+                                        icon = Icons.Rounded.ArrowDownward,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    LendOweSummaryCard(
+                                        title = "Pending to Receive",
+                                        amount = CurrencyFormatter.format(lendOweDashboard.willReceiveTotal, prefs.currencySymbol),
+                                        subtitle = if (lendOweDashboard.willReceivePeopleCount == 1) "From 1 person"
+                                        else "From ${lendOweDashboard.willReceivePeopleCount} people",
+                                        accent = TxDarkColors.Green,
+                                        icon = Icons.Rounded.ArrowDownward,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    LendOweSummaryCard(
+                                        title = "Pending to Repay",
+                                        amount = CurrencyFormatter.format(lendOweDashboard.needToPayTotal, prefs.currencySymbol),
+                                        subtitle = if (lendOweDashboard.needToPayPeopleCount == 1) "To 1 person"
+                                        else "To ${lendOweDashboard.needToPayPeopleCount} people",
+                                        accent = TxDarkColors.Coral,
+                                        icon = Icons.Rounded.ArrowUpward,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
 
@@ -583,7 +606,7 @@ fun TransactionsScreen(
                                 DarkEmptyState(
                                     icon = Icons.Rounded.SwapHoriz,
                                     title = "No Lent / Borrowed records",
-                                    subtitle = "Split a friend expense or tap + Add Lent / Borrowed below."
+                                    subtitle = "Tap + Add Lent / Borrowed below to explicitly record money lent or borrowed."
                                 )
                             }
                         } else {
@@ -612,7 +635,7 @@ fun TransactionsScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(TxDarkColors.Background)
+                            .background(TxDarkColors.SheetBackground)
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Box(
@@ -965,10 +988,9 @@ private fun LendOweRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val metaLine = if (item.kind == LendOweKind.SHARED_EXPENSE) {
-                    "${item.counterpartySummary} · ${DateUtils.formatShort(item.date)}"
-                } else {
-                    DateUtils.formatShort(item.date)
+                val metaLine = buildString {
+                    append(DateUtils.formatShort(item.date))
+                    item.dueDate?.let { append(" · Due ${DateUtils.formatShort(it)}") }
                 }
                 Text(
                     text = metaLine,
@@ -1069,7 +1091,7 @@ private fun TxFilterBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TxDarkColors.Card,
+        containerColor = TxDarkColors.SheetBackground,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

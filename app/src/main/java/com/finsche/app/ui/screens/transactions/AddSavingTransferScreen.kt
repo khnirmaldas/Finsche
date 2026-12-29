@@ -112,7 +112,7 @@ fun AddSavingTransferScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FinscheBackground)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .safeDrawingPadding()
     ) {
         FinscheSubTopBar(title = "Add Saving / Transfer", onBack = onBack)

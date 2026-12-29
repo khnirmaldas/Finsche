@@ -278,12 +278,12 @@ class InsightsViewModel @Inject constructor(
             )
         }
 
-        // Lend & Owe aggregates (repayments never counted as income/expense!)
-        val lentItems = lendOwe.items.filter { it.kind == LendOweKind.DIRECT_LENT || it.kind == LendOweKind.SHARED_EXPENSE }
+        // Lend & Borrow aggregates (strictly explicit Lent/Borrowed records; repayments never counted as income/expense!)
+        val lentItems = lendOwe.items.filter { it.kind == LendOweKind.DIRECT_LENT }
         val oweItems = lendOwe.items.filter { it.kind == LendOweKind.DIRECT_OWE }
-        val totalOrigLent = lentItems.sumOf { if (it.kind == LendOweKind.SHARED_EXPENSE) (it.totalAmount - it.userShare).coerceAtLeast(0.0) else it.totalAmount }
+        val totalOrigLent = lendOwe.totalMoneyLent
         val totalRepaidToMe = lentItems.sumOf { it.totalRepaid }
-        val totalOrigBorrowed = oweItems.sumOf { it.totalAmount }
+        val totalOrigBorrowed = lendOwe.totalMoneyBorrowed
         val totalRepaidByMe = oweItems.sumOf { it.totalRepaid }
 
         // Person-wise breakdown across all Lend/Owe items

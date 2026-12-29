@@ -10,6 +10,7 @@ import com.finsche.app.data.local.CategoryDao
 import com.finsche.app.data.local.ExpenseSplitDao
 import com.finsche.app.data.local.FinscheDatabase
 import com.finsche.app.data.local.GroupExpenseDao
+import com.finsche.app.data.local.GroupInvitationDao
 import com.finsche.app.data.local.NotificationDao
 import com.finsche.app.data.local.ProfileDao
 import com.finsche.app.data.local.RecurringDao
@@ -40,7 +41,11 @@ object AppModule {
             context,
             FinscheDatabase::class.java,
             "finsche_local.db"
-        ).addMigrations(FinscheDatabase.MIGRATION_1_2)
+        ).addMigrations(
+            FinscheDatabase.MIGRATION_1_2,
+            FinscheDatabase.MIGRATION_2_3,
+            FinscheDatabase.MIGRATION_3_4
+        )
             .fallbackToDestructiveMigration(false)
             .build()
     }
@@ -58,4 +63,5 @@ object AppModule {
     @Provides fun provideSettlementDao(db: FinscheDatabase): SettlementDao = db.settlementDao()
     @Provides fun provideRecurringDao(db: FinscheDatabase): RecurringDao = db.recurringDao()
     @Provides fun provideNotificationDao(db: FinscheDatabase): NotificationDao = db.notificationDao()
+    @Provides fun provideGroupInvitationDao(db: FinscheDatabase): GroupInvitationDao = db.groupInvitationDao()
 }

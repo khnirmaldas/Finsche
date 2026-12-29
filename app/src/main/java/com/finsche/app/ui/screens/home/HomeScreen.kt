@@ -85,12 +85,14 @@ import com.finsche.app.core.theme.FinscheBlue
 import com.finsche.app.core.theme.FinscheDarkBg
 import com.finsche.app.core.theme.FinscheExpense
 import com.finsche.app.core.theme.FinscheNavy
+import com.finsche.app.core.theme.FinscheNumberStyles
 import com.finsche.app.core.theme.FinschePurplePrimary
 import com.finsche.app.core.theme.FinschePurpleVibrant
 import com.finsche.app.core.theme.FinscheRoyalIndigo
 import com.finsche.app.core.theme.FinscheViolet
 import com.finsche.app.core.theme.FinscheWhite
 import com.finsche.app.core.theme.LocalFinscheDarkTheme
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
 import com.finsche.app.core.util.CurrencyFormatter
 import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.CategoryBreakdown
@@ -103,6 +105,13 @@ import com.finsche.app.ui.components.GradientOrbChart
 import com.finsche.app.ui.components.OrbPalette
 import com.finsche.app.ui.components.PrivacyCategoryChip
 import com.finsche.app.ui.components.categoryColorForName
+import com.finsche.app.ui.components.glass.GlassCard
+import com.finsche.app.ui.components.glass.GlassEntrance
+import com.finsche.app.ui.components.glass.GlassIconButton
+import com.finsche.app.ui.components.glass.GlassSectionHeader
+import com.finsche.app.ui.components.glass.GlassSurface
+import com.finsche.app.ui.components.glass.LiquidGlassLevel
+import com.finsche.app.ui.components.glass.liquidGlassSurface
 import kotlinx.coroutines.launch
 
 private enum class OverviewTab(val label: String, val icon: ImageVector) {
@@ -142,15 +151,15 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColor)
+            .background(Color.Transparent)
             .statusBarsPadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
             top = 10.dp,
-            bottom = bottomPadding + 24.dp
+            bottom = bottomPadding + 30.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // 1. Header: Finsche logo + brand name | Dark/light toggle + profile avatar
         item {
@@ -174,31 +183,13 @@ fun HomeScreen(
                         )
                     }
 
-                    IconButton(
+                    GlassIconButton(
+                        icon = if (state.darkThemeEnabled) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = if (state.darkThemeEnabled) "Switch to Light Mode" else "Switch to Dark Mode",
                         onClick = { viewModel.toggleDarkTheme() },
-                        modifier = Modifier
-                            .size(40.dp)
-                            .shadow(
-                                elevation = if (isDark) 0.dp else 4.dp,
-                                shape = CircleShape,
-                                ambientColor = FinscheNavy.copy(alpha = 0.08f)
-                            )
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                    ) {
-                        AnimatedContent(
-                            targetState = state.darkThemeEnabled,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "home_theme_icon"
-                        ) { dark ->
-                            Icon(
-                                imageVector = if (dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                contentDescription = if (dark) "Switch to Light Mode" else "Switch to Dark Mode",
-                                tint = if (dark) Color(0xFFFBBF24) else FinscheNavy,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                        size = 40.dp,
+                        tint = if (state.darkThemeEnabled) Color(0xFFFBBF24) else FinscheNavy
+                    )
 
                     Spacer(Modifier.width(10.dp))
 
@@ -247,29 +238,16 @@ fun HomeScreen(
             }
         }
 
-        // 2. Interactive Financial Overview Card (4 swipeable tabs + Gradient Orb)
+        // 2. Interactive Financial Overview Card (4 swipeable tabs + Gradient Orb inside Liquid Glass)
         item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = if (isDark) 0.dp else 10.dp,
-                        shape = RoundedCornerShape(24.dp),
-                        ambientColor = FinschePurplePrimary.copy(alpha = 0.08f),
-                        spotColor = FinscheViolet.copy(alpha = 0.10f)
-                    ),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = 0.8.dp,
-                    color = if (isDark) Color(0xFF282E57) else FinscheWhite
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp)
+            GlassEntrance(delayMillis = 40) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 26.dp,
+                    contentPadding = PaddingValues(12.dp)
                 ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     // 4-Segment Overview Tab Bar
                     OverviewSegmentedTabs(
                         selectedIndex = pagerState.currentPage,
@@ -345,6 +323,7 @@ fun HomeScreen(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
+                    }
                 }
             }
         }
@@ -474,22 +453,14 @@ fun HomeScreen(
 
         // 4. Recent Spending Card (Expenses ONLY, NO monetary amounts!)
         item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = if (isDark) 0.dp else 8.dp,
-                        shape = RoundedCornerShape(22.dp),
-                        ambientColor = FinscheNavy.copy(alpha = 0.06f)
-                    ),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    width = 0.8.dp,
-                    color = if (isDark) Color(0xFF282E57) else FinscheWhite
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            GlassEntrance(delayMillis = 120) {
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -568,6 +539,7 @@ fun HomeScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -579,13 +551,15 @@ private fun OverviewSegmentedTabs(
     selectedIndex: Int,
     onSelectTab: (Int) -> Unit
 ) {
-    val isDark = LocalFinscheDarkTheme.current
-    val containerBg = if (isDark) Color(0xFF1D2042) else Color(0xFFF3F1FD)
+    val tokens = LocalLiquidGlassTokens.current
+    val containerBg = if (tokens.isDark) Color(0x22FFFFFF) else Color(0x88E9EEF9)
 
-    Surface(
+    GlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = containerBg
+        level = LiquidGlassLevel.Subtle,
+        tintOverride = containerBg,
+        elevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -795,9 +769,10 @@ private fun LendCreditTabPage(
         }
 
         // Total Lent Amount & Total Borrowed Amount summary rows (each navigates to its filtered Lent / Borrowed tab)
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (isDark) Color(0xFF1E2246) else Color(0xFFF6F4FE),
+        GlassSurface(
+            shape = RoundedCornerShape(18.dp),
+            level = LiquidGlassLevel.Subtle,
+            elevation = 0.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -903,17 +878,19 @@ private fun LendMetricTile(
     bg: Color,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    GlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = bg
+        level = LiquidGlassLevel.Subtle,
+        tintOverride = bg.copy(alpha = 0.85f),
+        elevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(17.dp))
@@ -927,8 +904,7 @@ private fun LendMetricTile(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = FinscheNumberStyles.cardAmount.copy(fontSize = 16.5.sp),
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -949,25 +925,15 @@ private fun QuickSummaryCard(
     modifier: Modifier = Modifier,
     indicator: @Composable () -> Unit
 ) {
-    val isDark = LocalFinscheDarkTheme.current
-    Surface(
-        modifier = modifier
-            .height(126.dp)
-            .shadow(
-                elevation = if (isDark) 0.dp else 6.dp,
-                shape = RoundedCornerShape(20.dp),
-                ambientColor = FinscheNavy.copy(alpha = 0.06f)
-            )
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.6.dp, if (isDark) Color(0xFF282E57) else FinscheWhite)
+    GlassCard(
+        modifier = modifier.height(126.dp),
+        onClick = onClick,
+        level = LiquidGlassLevel.Subtle,
+        cornerRadius = 20.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
@@ -1229,8 +1195,7 @@ fun TransactionRowCard(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = "$prefix${CurrencyFormatter.format(tx.amount, currencySymbol)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = FinscheNumberStyles.rowAmount,
                     color = amountColor
                 )
                 Text(

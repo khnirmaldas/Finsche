@@ -49,6 +49,8 @@ import com.finsche.app.core.theme.FinscheNavy
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealSoft
 import com.finsche.app.core.theme.FinscheTextMuted
+import com.finsche.app.core.theme.FinscheAdaptiveColors
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
 import com.finsche.app.core.theme.FinscheWhite
 
 enum class AddOption { EXPENSE, INCOME, SAVING_TRANSFER }
@@ -66,7 +68,7 @@ fun AddTransactionBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = FinscheWhite,
+        containerColor = LocalLiquidGlassTokens.current.strongFillTop,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -79,10 +81,10 @@ fun AddTransactionBottomSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Spacer(Modifier.weight(1f))
-                Text("Add Transaction", style = MaterialTheme.typography.titleLarge, color = FinscheNavy)
+                Text("Add Transaction", style = MaterialTheme.typography.titleLarge, color = FinscheAdaptiveColors.heading)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = FinscheNavy)
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = FinscheAdaptiveColors.heading)
                 }
             }
             Spacer(Modifier.height(14.dp))

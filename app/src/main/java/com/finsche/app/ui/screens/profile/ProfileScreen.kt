@@ -19,16 +19,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +61,8 @@ import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheWhite
 import com.finsche.app.ui.components.ConfirmDialog
 import com.finsche.app.ui.components.FinscheCard
+import com.finsche.app.ui.components.glass.GlassDialog
+import com.finsche.app.ui.components.glass.GlassTextField
 
 @Composable
 fun ProfileScreen(
@@ -88,7 +90,7 @@ fun ProfileScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -132,7 +134,7 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    if (viewModel.isCloudConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                                    if (viewModel.isCloudConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                                     contentDescription = null,
                                     tint = if (viewModel.isCloudConnected) FinscheAdaptiveColors.tealText else FinscheBlue,
                                     modifier = Modifier.size(14.dp)
@@ -166,25 +168,25 @@ fun ProfileScreen(
         item {
             FinscheCard(contentPadding = PaddingValues(vertical = 4.dp)) {
                 Column {
-                    ProfileMenuRow(Icons.Filled.Person, "My Details", "Name, email & phone") { showDetailsDialog = true }
+                    ProfileMenuRow(Icons.Rounded.Person, "My Details", "Name, email & phone") { showDetailsDialog = true }
                     MenuDivider()
                     ProfileMenuRow(
-                        Icons.Filled.AccountBalanceWallet,
+                        Icons.Rounded.AccountBalanceWallet,
                         "My Money",
                         "Total available balance & adjustments"
                     ) { onOpenMyMoney() }
                     MenuDivider()
-                    ProfileMenuRow(Icons.Filled.Repeat, "Edit Recurring", "Expenses, Income & Savings") { onOpenRecurring() }
+                    ProfileMenuRow(Icons.Rounded.Repeat, "Edit Recurring", "Expenses, Income & Savings") { onOpenRecurring() }
                     MenuDivider()
                     ProfileMenuRow(
-                        Icons.Filled.Sync,
+                        Icons.Rounded.Sync,
                         "Data & Sync",
                         if (viewModel.isCloudConnected) "Supabase connected" else "Setup cloud backup"
                     ) { showSyncDialog = true }
                     MenuDivider()
-                    ProfileMenuRow(Icons.Filled.Security, "Security & Privacy", "Balance mask, screenshot lock & app lock") { showSecurityDialog = true }
+                    ProfileMenuRow(Icons.Rounded.Security, "Security & Privacy", "Balance mask, screenshot lock & app lock") { showSecurityDialog = true }
                     MenuDivider()
-                    ProfileMenuRow(Icons.Filled.Settings, "App Settings", "Currency, theme & notifications") { showAppSettingsDialog = true }
+                    ProfileMenuRow(Icons.Rounded.Settings, "App Settings", "Currency, theme & notifications") { showAppSettingsDialog = true }
                     MenuDivider()
                     Row(
                         modifier = Modifier
@@ -193,9 +195,17 @@ fun ProfileScreen(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = FinscheExpense, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(14.dp))
-                        Text("Logout", style = MaterialTheme.typography.titleSmall, color = FinscheExpense, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FinscheAdaptiveColors.expenseSoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = FinscheExpense, modifier = Modifier.size(19.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text("Logout", style = MaterialTheme.typography.titleSmall, color = FinscheAdaptiveColors.expenseText, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -205,14 +215,14 @@ fun ProfileScreen(
     if (showDetailsDialog) {
         var name by remember { mutableStateOf(displayName) }
         var phone by remember { mutableStateOf(profile?.phone ?: "") }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showDetailsDialog = false },
             title = { Text("My Details") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true)
-                    OutlinedTextField(value = displayEmail, onValueChange = {}, label = { Text("Email") }, enabled = false, singleLine = true)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") }, singleLine = true)
+                    GlassTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") })
+                    GlassTextField(value = displayEmail, onValueChange = {}, label = { Text("Email") }, enabled = false)
+                    GlassTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone Number") })
                 }
             },
             confirmButton = {
@@ -226,7 +236,7 @@ fun ProfileScreen(
     }
 
     if (showPrimaryDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showPrimaryDialog = false },
             title = { Text("Select Primary Account") },
             text = {
@@ -263,7 +273,7 @@ fun ProfileScreen(
     }
 
     if (showSyncDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showSyncDialog = false },
             title = { Text("Data & Sync") },
             text = {
@@ -295,7 +305,7 @@ fun ProfileScreen(
     }
 
     if (showSecurityDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showSecurityDialog = false },
             title = { Text("Security & Privacy") },
             text = {
@@ -316,7 +326,7 @@ fun ProfileScreen(
     }
 
     if (showAppSettingsDialog) {
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showAppSettingsDialog = false },
             title = { Text("App Settings") },
             text = {
@@ -380,8 +390,16 @@ private fun ProfileMenuRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = FinscheAdaptiveColors.heading, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(FinscheAdaptiveColors.indigoSoft),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = FinscheAdaptiveColors.indigoAccent, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = FinscheAdaptiveColors.heading)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.mutedText)
@@ -390,7 +408,7 @@ private fun ProfileMenuRow(
             Text(it, style = MaterialTheme.typography.labelLarge, color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(4.dp))
         }
-        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(20.dp))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(20.dp))
     }
 }
 

@@ -68,14 +68,30 @@ fun AddGroupExpenseScreen(
     budgetId: String,
     viewModel: BudgetViewModel,
     onBack: () -> Unit,
-    onOpenBankAccounts: () -> Unit
+    onOpenBankAccounts: () -> Unit,
+    editExpenseId: String? = null
 ) {
     val detailFlow = remember(budgetId) { viewModel.observeBudgetDetail(budgetId) }
     val detail by detailFlow.collectAsState(initial = BudgetDetailUiState())
     val prefs by viewModel.preferences.collectAsState()
     val error by viewModel.error.collectAsState()
 
-    val members = detail.members
+    val isEditMode = !editExpenseId.isNullOrBlank()
+    val editingExpense = remember(detail.expenses, editExpenseId) {
+        if (editExpenseId.isNullOrBlank()) null
+        else detail.expenses.firstOrNull { it.id == editExpenseId }
+    }
+    var editHydrated by remember(editExpenseId) { mutableStateOf(false) }
+
+    // Exclude REMOVED participants from new selections, but keep them visible if already on an edited expense
+    val activeMembers = remember(detail.members, editingExpense) {
+        detail.members.filter { m ->
+            !m.isRemoved ||
+                editingExpense?.paidByMemberId == m.id ||
+                editingExpense?.splits?.any { it.memberId == m.id } == true
+        }
+    }
+    val members = activeMembers
     val eventCategories = listOf("Accommodation", "Food", "Transportation", "Fuel", "Activities", "Shopping", "Tickets", "Miscellaneous")
 
     var expenseScope by remember { mutableStateOf(ExpenseScope.GROUP) }
@@ -93,12 +109,36 @@ fun AddGroupExpenseScreen(
     var localError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) { viewModel.clearMessages() }
-    LaunchedEffect(members) {
-        if (members.isNotEmpty() && members.none { it.id == paidByMember?.id }) {
-            paidByMember = members.firstOrNull { it.isCurrentUser } ?: members.first()
-        }
-        if (selectedMemberIds.isEmpty() && members.isNotEmpty()) {
-            selectedMemberIds.addAll(members.map { it.id })
+    LaunchedEffect(editingExpense, members, editHydrated) {
+        if (isEditMode && !editHydrated && editingExpense != null && members.isNotEmpty()) {
+            val fmtAmt: (Double) -> String = { v ->
+                if (v % 1.0 == 0.0) v.toLong().toString()
+                else String.format(java.util.Locale.US, "%.2f", v)
+            }
+            expenseScope = editingExpense.scope
+            amountText = fmtAmt(editingExpense.amount)
+            description = editingExpense.description
+            selectedCategory = editingExpense.categoryName
+            date = editingExpense.date
+            paidByMember = members.firstOrNull { it.id == editingExpense.paidByMemberId } ?: members.firstOrNull { it.isCurrentUser }
+            splitMethod = editingExpense.splitMethod
+            selectedMemberIds.clear()
+            selectedMemberIds.addAll(editingExpense.splits.map { it.memberId })
+            customAmountInputs.clear()
+            percentageInputs.clear()
+            editingExpense.splits.forEach { s ->
+                customAmountInputs[s.memberId] = fmtAmt(s.owedAmount)
+                s.percentage?.let { pct -> percentageInputs[s.memberId] = fmtAmt(pct) }
+            }
+            headcountText = if (editingExpense.splits.isNotEmpty()) editingExpense.splits.size.toString() else ""
+            editHydrated = true
+        } else if (!isEditMode) {
+            if (members.isNotEmpty() && members.none { it.id == paidByMember?.id }) {
+                paidByMember = members.firstOrNull { it.isCurrentUser } ?: members.first()
+            }
+            if (selectedMemberIds.isEmpty() && members.isNotEmpty()) {
+                selectedMemberIds.addAll(members.map { it.id })
+            }
         }
     }
 
@@ -120,11 +160,16 @@ fun AddGroupExpenseScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .safeDrawingPadding()
     ) {
         FinscheSubTopBar(
-            title = if (expenseScope == ExpenseScope.PERSONAL) "Add Personal Event Expense" else "Add Shared Group Expense",
+            title = when {
+                isEditMode && expenseScope == ExpenseScope.PERSONAL -> "Edit Personal Expense"
+                isEditMode -> "Edit Shared Expense"
+                expenseScope == ExpenseScope.PERSONAL -> "Add Personal Event Expense"
+                else -> "Add Shared Group Expense"
+            },
             onBack = onBack
         )
 
@@ -357,7 +402,11 @@ fun AddGroupExpenseScreen(
                     Text(err, color = FinscheExpense, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
                 }
                 PrimaryGradientButton(
-                    text = if (expenseScope == ExpenseScope.PERSONAL) "Save Personal Expense" else "Save Shared Expense",
+                    text = when {
+                        isEditMode -> "Save Changes"
+                        expenseScope == ExpenseScope.PERSONAL -> "Save Personal Expense"
+                        else -> "Save Shared Expense"
+                    },
                     icon = Icons.Rounded.Check,
                     useTealGradient = true,
                     onClick = {
@@ -368,6 +417,21 @@ fun AddGroupExpenseScreen(
                             description.isBlank() -> localError = "Enter a description"
                             payer == null -> localError = "Select who paid"
                             expenseScope == ExpenseScope.GROUP && selectedMembers.isEmpty() -> localError = "Select at least one participant"
+                            isEditMode && editExpenseId != null -> viewModel.updateGroupExpense(
+                                expenseId = editExpenseId,
+                                paidByMember = payer,
+                                categoryName = selectedCategory,
+                                description = description,
+                                amount = amount,
+                                date = date,
+                                splitMethod = splitMethod,
+                                selectedMembers = if (expenseScope == ExpenseScope.PERSONAL) listOf(payer) else selectedMembers,
+                                customAmounts = customAmountInputs.mapValues { it.value.toDoubleOrNull() ?: 0.0 },
+                                percentages = percentageInputs.mapValues { it.value.toDoubleOrNull() ?: 0.0 },
+                                headcountOverride = headcountText.toIntOrNull(),
+                                expenseScope = expenseScope,
+                                onSuccess = onBack
+                            )
                             else -> viewModel.addGroupExpense(
                                 budgetId = budgetId,
                                 paidByMember = payer,

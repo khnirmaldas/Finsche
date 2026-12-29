@@ -42,7 +42,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.PaddingValues
+import com.finsche.app.core.theme.FinscheAdaptiveColors
+import com.finsche.app.core.theme.FinscheNumberStyles
+import com.finsche.app.core.theme.FinschePurplePrimary
+import com.finsche.app.core.theme.FinschePurpleVibrant
 import com.finsche.app.core.util.CurrencyFormatter
+import com.finsche.app.ui.components.glass.GlassButton
+import com.finsche.app.ui.components.glass.GlassButtonStyle
+import com.finsche.app.ui.components.glass.GlassCard
+import com.finsche.app.ui.components.glass.LiquidGlassLevel
 import com.finsche.app.ui.screens.home.FinanceViewModel
 
 /**
@@ -62,7 +71,7 @@ fun OpeningBalanceScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D1424))
+            .background(Color.Transparent)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -77,7 +86,7 @@ fun OpeningBalanceScreen(
                 enabled = !isSaving,
                 onClick = { viewModel.skipOpeningBalance(onCompleted) }
             ) {
-                Text("Skip", color = Color(0xFFA2ADC2), fontWeight = FontWeight.SemiBold)
+                Text("Skip", color = FinscheAdaptiveColors.subText, fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -86,16 +95,16 @@ fun OpeningBalanceScreen(
         Box(
             modifier = Modifier
                 .size(68.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(
-                    Brush.linearGradient(listOf(Color(0xFF7135E8), Color(0xFF4F2BC4)))
+                    Brush.linearGradient(listOf(FinschePurpleVibrant, FinschePurplePrimary))
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Rounded.AccountBalanceWallet,
                 contentDescription = null,
-                tint = Color(0xFFF5F6FF),
+                tint = Color.White,
                 modifier = Modifier.size(34.dp)
             )
         }
@@ -104,7 +113,7 @@ fun OpeningBalanceScreen(
 
         Text(
             text = "How much money do you\ncurrently have?",
-            color = Color(0xFFF5F6FF),
+            color = FinscheAdaptiveColors.heading,
             fontSize = 26.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -115,7 +124,7 @@ fun OpeningBalanceScreen(
 
         Text(
             text = "Enter your total available money across all your accounts and cash.",
-            color = Color(0xFFA2ADC2),
+            color = FinscheAdaptiveColors.subText,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
             lineHeight = 20.sp
@@ -123,95 +132,85 @@ fun OpeningBalanceScreen(
 
         Spacer(Modifier.height(34.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF172136))
-                .padding(horizontal = 24.dp, vertical = 22.dp)
+        GlassCard(
+            level = LiquidGlassLevel.Medium,
+            cornerRadius = 24.dp,
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = prefs.currencySymbol,
-                color = Color(0xFF2ED49A),
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.width(12.dp))
-            BasicTextField(
-                value = amountText,
-                onValueChange = {
-                    amountText = CurrencyFormatter.sanitizeDecimalInput(it)
-                    errorMsg = null
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                cursorBrush = SolidColor(Color(0xFF813CF0)),
-                textStyle = TextStyle(
-                    color = Color(0xFFF5F6FF),
-                    fontSize = 40.sp,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = prefs.currencySymbol,
+                    color = FinscheAdaptiveColors.tealText,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Bold
-                ),
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (amountText.isEmpty()) {
-                            Text(
-                                text = "0",
-                                color = Color(0xFFF5F6FF).copy(alpha = 0.45f),
-                                fontSize = 40.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                )
+                Spacer(Modifier.width(12.dp))
+                BasicTextField(
+                    value = amountText,
+                    onValueChange = {
+                        amountText = CurrencyFormatter.sanitizeDecimalInput(it)
+                        errorMsg = null
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    cursorBrush = SolidColor(FinscheAdaptiveColors.indigoAccent),
+                    textStyle = FinscheNumberStyles.heroAmount.copy(
+                        color = FinscheAdaptiveColors.heading,
+                        fontSize = 40.sp
+                    ),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (amountText.isEmpty()) {
+                                Text(
+                                    text = "0",
+                                    color = FinscheAdaptiveColors.mutedText.copy(alpha = 0.6f),
+                                    style = FinscheNumberStyles.heroAmount.copy(fontSize = 40.sp)
+                                )
+                            }
+                            inner()
                         }
-                        inner()
                     }
-                }
-            )
+                )
+            }
         }
 
         errorMsg?.let { err ->
             Spacer(Modifier.height(12.dp))
-            Text(err, color = Color(0xFFF87171), fontSize = 13.sp)
+            Text(err, color = FinscheAdaptiveColors.expenseText, fontSize = 13.sp)
         }
 
         Spacer(Modifier.weight(1f))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.horizontalGradient(listOf(Color(0xFF2ED49A), Color(0xFF18B47F)))
-                )
-                .clickable(enabled = !isSaving) {
-                    val value = amountText.toDoubleOrNull() ?: 0.0
-                    if (value < 0.0) {
-                        errorMsg = "Balance cannot be negative"
-                        return@clickable
+        GlassButton(
+            text = if (isSaving) "Saving..." else "Continue",
+            enabled = !isSaving,
+            style = GlassButtonStyle.Teal,
+            height = 56.dp,
+            onClick = {
+                val value = amountText.toDoubleOrNull() ?: 0.0
+                if (value < 0.0) {
+                    errorMsg = "Balance cannot be negative"
+                    return@GlassButton
+                }
+                isSaving = true
+                viewModel.setOpeningBalance(
+                    amount = value,
+                    onDone = {
+                        isSaving = false
+                        onCompleted()
+                    },
+                    onFailure = {
+                        isSaving = false
+                        errorMsg = it
                     }
-                    isSaving = true
-                    viewModel.setOpeningBalance(
-                        amount = value,
-                        onDone = {
-                            isSaving = false
-                            onCompleted()
-                        },
-                        onFailure = {
-                            isSaving = false
-                            errorMsg = it
-                        }
-                    )
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (isSaving) "Saving..." else "Continue",
-                color = Color(0xFF052016),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+                )
+            }
+        )
         Spacer(Modifier.height(12.dp))
     }
 }

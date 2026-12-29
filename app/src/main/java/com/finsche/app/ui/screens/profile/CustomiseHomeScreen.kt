@@ -73,7 +73,7 @@ fun CustomiseHomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .safeDrawingPadding()
     ) {
         FinscheSubTopBar(title = "Customise Home Screen", onBack = onBack)

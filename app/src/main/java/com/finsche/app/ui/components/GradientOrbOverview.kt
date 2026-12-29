@@ -7,7 +7,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import com.finsche.app.core.theme.LocalReducedMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,9 +124,10 @@ fun GradientOrbChart(
         play = false
         play = true
     }
+    val reducedMotion = LocalReducedMotion.current
     val sweepFactor by animateFloatAsState(
-        targetValue = if (play) 1f else 0f,
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        targetValue = if (play || reducedMotion) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 850, easing = FastOutSlowInEasing),
         label = "orb_arc_sweep"
     )
     val infinite = rememberInfiniteTransition(label = "orb_breathe")
@@ -324,7 +327,8 @@ fun PrivacyCategoryChip(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = accentColor.copy(alpha = if (isDark) 0.16f else 0.10f)
+        color = accentColor.copy(alpha = if (isDark) 0.18f else 0.11f),
+        border = BorderStroke(0.6.dp, accentColor.copy(alpha = if (isDark) 0.34f else 0.22f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

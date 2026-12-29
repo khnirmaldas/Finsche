@@ -127,7 +127,8 @@ data class Category(
     val type: CategoryType,
     val iconName: String = "category",
     val colorHex: String = "#5585C1",
-    val isSystem: Boolean = false
+    val isSystem: Boolean = false,
+    val sortOrder: Int = 0
 )
 
 data class FinscheTransaction(
@@ -230,6 +231,47 @@ data class BudgetMember(
     val isExternal: Boolean = false,
     val isCurrentUser: Boolean = false,
     val plannedBudget: Double = 0.0
+) {
+    val isOwner: Boolean get() = role.equals("OWNER", ignoreCase = true)
+    val isRemoved: Boolean get() = role.equals("REMOVED", ignoreCase = true)
+}
+
+data class GroupInvitation(
+    val id: String,
+    val budgetId: String,
+    val token: String,
+    val createdByUserId: String,
+    val createdAtMs: Long,
+    val expiresAtMs: Long,
+    val isRevoked: Boolean = false,
+    val acceptedCount: Int = 0
+) {
+    val isExpired: Boolean get() = System.currentTimeMillis() > expiresAtMs
+    val isActive: Boolean get() = !isRevoked && !isExpired
+    val shareUrl: String get() = "https://finsche.app/join/$token"
+}
+
+data class ParticipantRemovalCheck(
+    val expenseCount: Int,
+    val settlementCount: Int,
+    val netBalance: Double
+) {
+    val hasHistory: Boolean get() = expenseCount > 0 || settlementCount > 0
+    val hasOutstandingBalance: Boolean get() = kotlin.math.abs(netBalance) >= 0.01
+}
+
+data class TripInvitePreview(
+    val token: String,
+    val budgetId: String,
+    val tripName: String,
+    val tripDescription: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val memberCount: Int,
+    val totalBudget: Double,
+    val currencySymbol: String,
+    val isAlreadyMember: Boolean,
+    val isExpiredOrRevoked: Boolean
 )
 
 data class ExpenseSplit(
@@ -254,7 +296,9 @@ data class GroupExpense(
     val splitMethod: SplitMethod,
     val splits: List<ExpenseSplit> = emptyList(),
     val linkedTransactionId: String? = null,
-    val scope: ExpenseScope = ExpenseScope.GROUP
+    val scope: ExpenseScope = ExpenseScope.GROUP,
+    val isLendBorrow: Boolean = false,
+    val dueDate: LocalDate? = null
 )
 
 data class MemberBalance(
@@ -399,10 +443,13 @@ data class LendOweItem(
     val repayments: List<SettlementRecord>,
     val linkedTransactionId: String?,
     val currentUserMember: BudgetMember,
-    val counterpartyMember: BudgetMember? = null
+    val counterpartyMember: BudgetMember? = null,
+    val dueDate: LocalDate? = null
 )
 
 data class LendOweDashboard(
+    val totalMoneyLent: Double = 0.0,
+    val totalMoneyBorrowed: Double = 0.0,
     val willReceiveTotal: Double = 0.0,
     val willReceivePeopleCount: Int = 0,
     val needToPayTotal: Double = 0.0,

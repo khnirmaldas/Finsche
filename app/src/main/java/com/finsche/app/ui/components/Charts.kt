@@ -57,6 +57,7 @@ import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheExpense
 import com.finsche.app.core.theme.FinscheIndigo
 import com.finsche.app.core.theme.FinscheTeal
+import com.finsche.app.core.theme.LocalReducedMotion
 import com.finsche.app.core.theme.SpendingChartColors
 import com.finsche.app.core.util.CurrencyFormatter
 import com.finsche.app.domain.model.CategoryBreakdown
@@ -74,9 +75,10 @@ fun ExpenseDonutChart(
 ) {
     var play by remember { mutableStateOf(false) }
     LaunchedEffect(breakdowns) { play = true }
+    val reducedMotion = LocalReducedMotion.current
     val sweepFactor by animateFloatAsState(
-        targetValue = if (play) 1f else 0f,
-        animationSpec = tween(750),
+        targetValue = if (play || reducedMotion) 1f else 0f,
+        animationSpec = tween(if (reducedMotion) 0 else 750),
         label = "donut_sweep"
     )
     val trackColor = FinscheAdaptiveColors.chartTrack

@@ -16,11 +16,14 @@ import com.finsche.app.domain.model.CategoryType
 import com.finsche.app.domain.model.ExpenseScope
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.GroupInvitation
 import com.finsche.app.domain.model.MemberBalance
+import com.finsche.app.domain.model.ParticipantRemovalCheck
 import com.finsche.app.domain.model.SettlementDirection
 import com.finsche.app.domain.model.SettlementRecord
 import com.finsche.app.domain.model.SettlementSuggestion
 import com.finsche.app.domain.model.SplitMethod
+import com.finsche.app.domain.model.TripInvitePreview
 import com.finsche.app.domain.usecase.BudgetCalculator
 import com.finsche.app.domain.usecase.GroupBalanceCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -54,7 +57,9 @@ data class BudgetDetailUiState(
     val youWillGetTotal: Double = 0.0,
     val youOweTotal: Double = 0.0,
     val myPersonalEventSpent: Double = 0.0,
-    val sharedGroupTotal: Double = 0.0
+    val sharedGroupTotal: Double = 0.0,
+    val invitations: List<GroupInvitation> = emptyList(),
+    val isCurrentUserOwner: Boolean = true
 )
 
 enum class BudgetHistoryFilter(val label: String) {
@@ -152,19 +157,34 @@ class BudgetViewModel @Inject constructor(
                     else repository.observePersonalBudgetTransactions(uid, budgetId, month, cStart, cEnd)
                 ) { rawBudget, members, expenses, settlements, personalTxs ->
                     val balances = GroupBalanceCalculator.calculateMemberBalances(members, expenses, settlements)
-                    val currentMember = members.firstOrNull { it.isCurrentUser }
-                    val currentMemberBalance = balances.firstOrNull { it.member.isCurrentUser }
-                    val suggestions = GroupBalanceCalculator.calculateUserSettlements(balances, currentMember?.id)
+                    // Match logged-in user by userId FIRST so joined participants see their own
+                    // personal settlements instead of defaulting to the group creator.
+                    val currentMember = members.firstOrNull { uid.isNotBlank() && it.userId == uid }
+                        ?: members.firstOrNull { it.isCurrentUser }
+                    val currentMemberBalance = balances.firstOrNull { it.member.id == currentMember?.id }
+                    val suggestions = GroupBalanceCalculator.calculateDirectUserSettlements(
+                        members = members,
+                        expenses = expenses,
+                        settlements = settlements,
+                        currentUserMemberId = currentMember?.id
+                    )
                     val getSum = suggestions.filter { it.direction == SettlementDirection.RECEIVE }.sumOf { it.amount }
                     val oweSum = suggestions.filter { it.direction == SettlementDirection.PAY }.sumOf { it.amount }
                     val sharedTotal = expenses.filter { it.scope == ExpenseScope.GROUP }.sumOf { it.amount }
                     val myPersonalTotal = currentMemberBalance?.actualTotalSpent ?: 0.0
+
+                    // Privacy rule: personal event expenses stay strictly private to the user who created them.
+                    // Never expose another participant's personal expenditure in this user's Expenses or Summary views.
+                    val visibleExpenses = expenses.filter { exp ->
+                        exp.scope == ExpenseScope.GROUP || exp.paidByMemberId == currentMember?.id
+                    }
 
                     val resolvedBudget = if (rawBudget?.isPersonalBudget == true) {
                         val personalSpent = personalTxs.sumOf { it.amount }
                         rawBudget.copy(totalSpent = personalSpent, myPersonalSpent = personalSpent)
                     } else {
                         rawBudget?.copy(
+                            totalSpent = sharedTotal,
                             myPersonalSpent = myPersonalTotal,
                             sharedGroupSpent = sharedTotal
                         )
@@ -178,13 +198,15 @@ class BudgetViewModel @Inject constructor(
                             CategoryBreakdown(k, sum, ((sum / total) * 100.0).toFloat())
                         }.sortedByDescending { it.amount }
                     } else {
-                        BudgetCalculator.calculateEventCategoryBreakdown(expenses)
+                        BudgetCalculator.calculateEventCategoryBreakdown(visibleExpenses)
                     }
+
+                    val ownerFlag = resolvedBudget?.let { it.ownerId == uid } ?: true
 
                     BudgetDetailUiState(
                         budget = resolvedBudget,
                         members = members,
-                        expenses = expenses,
+                        expenses = visibleExpenses,
                         personalTransactions = personalTxs,
                         categoryBreakdowns = breakdowns,
                         settlements = settlements,
@@ -193,7 +215,8 @@ class BudgetViewModel @Inject constructor(
                         youWillGetTotal = getSum,
                         youOweTotal = oweSum,
                         myPersonalEventSpent = myPersonalTotal,
-                        sharedGroupTotal = sharedTotal
+                        sharedGroupTotal = sharedTotal,
+                        isCurrentUserOwner = ownerFlag
                     )
                 }
             }
@@ -302,6 +325,115 @@ class BudgetViewModel @Inject constructor(
             repository.addBudgetParticipant(budgetId, name, plannedBudget = plannedBudget)
                 .onSuccess { _message.value = "$name added to budget" }
                 .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun updateParticipant(budgetId: String, memberId: String, displayName: String, plannedBudget: Double) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.updateBudgetParticipant(budgetId, memberId, displayName, plannedBudget, prefs.currentUserId)
+                .onSuccess { _message.value = "Participant updated" }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    suspend fun checkParticipantRemoval(budgetId: String, memberId: String): ParticipantRemovalCheck =
+        repository.checkParticipantRemoval(budgetId, memberId)
+
+    fun removeParticipant(budgetId: String, memberId: String, memberName: String) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.removeBudgetParticipant(budgetId, memberId, prefs.currentUserId)
+                .onSuccess { preserved ->
+                    _message.value = if (preserved) {
+                        "$memberName removed from new splits (history preserved)"
+                    } else {
+                        "$memberName removed from budget"
+                    }
+                }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun updateGroupExpense(
+        expenseId: String,
+        paidByMember: BudgetMember,
+        categoryName: String,
+        description: String,
+        amount: Double,
+        date: LocalDate,
+        splitMethod: SplitMethod,
+        selectedMembers: List<BudgetMember>,
+        customAmounts: Map<String, Double>,
+        percentages: Map<String, Double>,
+        headcountOverride: Int?,
+        expenseScope: ExpenseScope = ExpenseScope.GROUP,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.updateGroupExpense(
+                userId = prefs.currentUserId,
+                expenseId = expenseId,
+                paidByMember = paidByMember,
+                categoryName = categoryName,
+                description = description,
+                amount = amount,
+                date = date,
+                splitMethod = splitMethod,
+                selectedMembers = selectedMembers,
+                customAmounts = customAmounts,
+                percentages = percentages,
+                headcountOverride = headcountOverride,
+                expenseScope = expenseScope
+            ).onSuccess {
+                _message.value = "Expense updated & settlements recalculated"
+                onSuccess()
+            }.onFailure {
+                _error.value = it.message ?: "Could not update expense"
+            }
+        }
+    }
+
+    fun observeGroupInvitations(budgetId: String): Flow<List<GroupInvitation>> =
+        repository.observeGroupInvitations(budgetId)
+
+    fun createOrGetInvitation(budgetId: String, forceNew: Boolean = false, onReady: (GroupInvitation) -> Unit) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.createOrGetGroupInvitation(prefs.currentUserId, budgetId, forceNew)
+                .onSuccess { onReady(it) }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun revokeInvitation(invitationId: String) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.revokeGroupInvitation(prefs.currentUserId, invitationId)
+                .onSuccess { _message.value = "Invitation link revoked" }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    suspend fun lookupInvitePreview(token: String): Result<TripInvitePreview> {
+        val prefs = requirePrefs()
+        return repository.lookupInvitationByToken(prefs.currentUserId, token)
+    }
+
+    fun joinTrip(token: String, onJoined: (String) -> Unit, onFailure: (String) -> Unit) {
+        viewModelScope.launch {
+            val prefs = requirePrefs()
+            repository.joinGroupTripByToken(
+                userId = prefs.currentUserId,
+                userName = prefs.currentUserName.ifBlank { "Member" },
+                token = token
+            ).onSuccess { budgetId ->
+                _message.value = "Joined trip successfully!"
+                onJoined(budgetId)
+            }.onFailure {
+                onFailure(it.message ?: "Could not join trip")
+            }
         }
     }
 

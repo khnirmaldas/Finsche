@@ -401,12 +401,50 @@ class FinanceViewModel @Inject constructor(
         id: String? = null,
         name: String,
         type: CategoryType,
-        parentId: String? = null
+        parentId: String? = null,
+        iconName: String? = null,
+        colorHex: String? = null
     ) {
         viewModelScope.launch {
             val uid = requireUserId()
-            repository.saveCustomCategory(id, uid, name, type, parentId)
+            repository.saveCustomCategory(id, uid, name, type, parentId, iconName, colorHex)
                 .onSuccess { _message.value = "Category saved" }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun createParentWithSubcategories(
+        name: String,
+        type: CategoryType,
+        iconName: String,
+        colorHex: String,
+        subcategories: List<Triple<String, String, String>>
+    ) {
+        viewModelScope.launch {
+            val uid = requireUserId()
+            repository.createParentWithSubcategories(uid, name, type, iconName, colorHex, subcategories)
+                .onSuccess { _message.value = "Parent category created" }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun updateCategoryDetails(
+        categoryId: String,
+        newName: String,
+        iconName: String,
+        colorHex: String,
+        parentId: String? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateCategoryDetails(categoryId, newName, iconName, colorHex, parentId)
+                .onSuccess { _message.value = "Category updated" }
+                .onFailure { _error.value = it.message }
+        }
+    }
+
+    fun reorderCategories(orderedIds: List<String>) {
+        viewModelScope.launch {
+            repository.reorderCategories(orderedIds)
                 .onFailure { _error.value = it.message }
         }
     }
@@ -530,6 +568,7 @@ class FinanceViewModel @Inject constructor(
         friendNames: List<String>,
         splitMethod: SplitMethod = SplitMethod.EQUAL_SELECTED,
         customSharesByName: Map<String, Double> = emptyMap(),
+        dueDate: LocalDate? = null,
         onSuccess: () -> Unit = {},
         onFailure: (String) -> Unit = {}
     ) {
@@ -548,7 +587,8 @@ class FinanceViewModel @Inject constructor(
                 isLent = isLent,
                 friendNames = friendNames,
                 splitMethod = splitMethod,
-                customSharesByName = customSharesByName
+                customSharesByName = customSharesByName,
+                dueDate = dueDate
             ).onSuccess {
                 _message.value = "Record updated & balances synced"
                 onSuccess()
@@ -733,7 +773,7 @@ class FinanceViewModel @Inject constructor(
                 recurringEndDate = recurringEndDate,
                 recurrenceMeta = recurrenceMeta
             ).onSuccess {
-                _message.value = if (friendNames.isEmpty()) "Expense recorded" else "Split expense saved & tracked in Lent / Borrowed"
+                _message.value = if (friendNames.isEmpty()) "Expense recorded" else "Split expense saved"
                 onSuccess()
             }.onFailure {
                 val msg = it.message ?: "Failed to save split expense"
@@ -750,6 +790,7 @@ class FinanceViewModel @Inject constructor(
         isLent: Boolean,
         date: LocalDate,
         notes: String,
+        dueDate: LocalDate? = null,
         onSuccess: () -> Unit,
         onFailure: (String) -> Unit = {}
     ) {
@@ -763,7 +804,8 @@ class FinanceViewModel @Inject constructor(
                 amount = amount,
                 isLent = isLent,
                 date = date,
-                notes = notes
+                notes = notes,
+                dueDate = dueDate
             ).onSuccess {
                 _message.value = if (isLent) "Lent record saved" else "Borrowed record saved"
                 onSuccess()

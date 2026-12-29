@@ -19,10 +19,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,16 +40,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.finsche.app.core.theme.FinscheBackground
+import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheBlue
 import com.finsche.app.core.theme.FinscheBlueSoft
 import com.finsche.app.core.theme.FinscheIndigoSoft
-import com.finsche.app.core.theme.FinscheNavy
+import com.finsche.app.core.theme.FinschePurplePrimary
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealSoft
-import com.finsche.app.core.theme.FinscheTextMuted
-import com.finsche.app.core.theme.FinscheTextSecondary
 import com.finsche.app.ui.components.PrimaryGradientButton
+import com.finsche.app.ui.components.glass.GlassCard
+import com.finsche.app.ui.components.glass.LiquidGlassLevel
 import kotlinx.coroutines.launch
 
 private data class OnboardingPage(
@@ -64,21 +64,21 @@ private val onboardingPages = listOf(
     OnboardingPage(
         title = "Your Money,\nOrganised",
         subtitle = "Track all your money in one place with one simple available balance.",
-        icon = Icons.Filled.AccountBalanceWallet,
-        accent = FinscheNavy,
+        icon = Icons.Rounded.AccountBalanceWallet,
+        accent = FinschePurplePrimary,
         softBg = FinscheIndigoSoft
     ),
     OnboardingPage(
         title = "Plan Your\nSpending",
         subtitle = "Manage budgets, trips and shared expenses with smart splitting and settlements.",
-        icon = Icons.Filled.Groups,
+        icon = Icons.Rounded.Groups,
         accent = FinscheBlue,
         softBg = FinscheBlueSoft
     ),
     OnboardingPage(
         title = "Understand\nYour Money",
         subtitle = "Discover spending patterns, monitor cash flow and grow your savings consistently.",
-        icon = Icons.Filled.Insights,
+        icon = Icons.Rounded.Insights,
         accent = FinscheTeal,
         softBg = FinscheTealSoft
     )
@@ -95,7 +95,7 @@ fun OnboardingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FinscheBackground)
+            .background(Color.Transparent)
             .safeDrawingPadding()
             .padding(horizontal = 24.dp, vertical = 12.dp)
     ) {
@@ -105,7 +105,7 @@ fun OnboardingScreen(
         ) {
             if (!isLast) {
                 TextButton(onClick = onFinished) {
-                    Text("Skip", color = FinscheTextSecondary, fontWeight = FontWeight.SemiBold)
+                    Text("Skip", color = FinscheAdaptiveColors.subText, fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Spacer(Modifier.height(48.dp))
@@ -124,21 +124,15 @@ fun OnboardingScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(210.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                listOf(page.softBg, page.accent.copy(alpha = 0.08f), Color.Transparent)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
+                GlassCard(
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 44.dp,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(32.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(134.dp)
-                            .clip(RoundedCornerShape(36.dp))
+                            .clip(RoundedCornerShape(34.dp))
                             .background(
                                 Brush.linearGradient(listOf(page.accent, FinscheTeal.copy(alpha = 0.9f)))
                             ),
@@ -148,7 +142,7 @@ fun OnboardingScreen(
                             imageVector = page.icon,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(66.dp)
+                            modifier = Modifier.size(64.dp)
                         )
                     }
                 }
@@ -156,15 +150,15 @@ fun OnboardingScreen(
                 Text(
                     text = page.title,
                     style = MaterialTheme.typography.displaySmall,
-                    color = FinscheNavy,
+                    color = FinscheAdaptiveColors.heading,
                     textAlign = TextAlign.Center,
-                    lineHeight = 36.sp
+                    lineHeight = 38.sp
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
                     text = page.subtitle,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = FinscheTextSecondary,
+                    color = FinscheAdaptiveColors.subText,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -181,14 +175,14 @@ fun OnboardingScreen(
             repeat(onboardingPages.size) { index ->
                 val selected = pagerState.currentPage == index
                 val color by animateColorAsState(
-                    if (selected) FinscheNavy else FinscheTextMuted.copy(alpha = 0.35f),
+                    if (selected) FinscheAdaptiveColors.indigoAccent else FinscheAdaptiveColors.mutedText.copy(alpha = 0.35f),
                     label = "dot"
                 )
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
                         .height(8.dp)
-                        .width(if (selected) 24.dp else 8.dp)
+                        .width(if (selected) 26.dp else 8.dp)
                         .clip(CircleShape)
                         .background(color)
                 )
@@ -197,7 +191,7 @@ fun OnboardingScreen(
 
         PrimaryGradientButton(
             text = if (isLast) "Get Started" else "Next",
-            icon = Icons.AutoMirrored.Filled.ArrowForward,
+            icon = Icons.AutoMirrored.Rounded.ArrowForward,
             useTealGradient = isLast,
             onClick = {
                 if (isLast) {

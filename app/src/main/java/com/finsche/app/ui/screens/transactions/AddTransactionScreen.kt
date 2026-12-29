@@ -90,7 +90,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finsche.app.core.theme.FinscheDarkTextPrimary
+import com.finsche.app.core.theme.FinscheDarkTextSecondary
+import com.finsche.app.core.theme.FinscheExpense
+import com.finsche.app.core.theme.FinscheExpenseDark
+import com.finsche.app.core.theme.FinschePurplePrimary
+import com.finsche.app.core.theme.FinschePurpleVibrant
+import com.finsche.app.core.theme.FinscheRoyalIndigo
+import com.finsche.app.core.theme.FinscheTeal
+import com.finsche.app.core.theme.FinscheTealDark
+import com.finsche.app.core.theme.FinscheTextPrimary
+import com.finsche.app.core.theme.FinscheTextSecondary
 import com.finsche.app.core.theme.LocalFinscheDarkTheme
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
 import com.finsche.app.core.util.CurrencyFormatter
 import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.CategoryType
@@ -110,30 +122,30 @@ import java.util.Locale
 
 private object AddTxColors {
     val Background: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF0D1424) else Color(0xFFF3F2FC)
+        @Composable get() = Color.Transparent
     val Card: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF172136) else Color(0xFFFFFFFF)
+        @Composable get() = LocalLiquidGlassTokens.current.mediumFillTop
     val Secondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF1D2940) else Color(0xFFECEAF9)
-    val PurplePrimary = Color(0xFF813CF0)
-    val PurpleGradStart = Color(0xFF7135E8)
-    val PurpleGradEnd = Color(0xFF4F2BC4)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xA6EAF0FB)
+    val PurplePrimary = FinschePurpleVibrant
+    val PurpleGradStart = FinschePurplePrimary
+    val PurpleGradEnd = FinscheRoyalIndigo
     val OnAccent = Color(0xFFFFFFFF)
     val Green: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF2ED49A) else Color(0xFF10B981)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else Color(0xFF10B981)
     val GreenDark: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF18B47F) else Color(0xFF059669)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF28A482) else FinscheTealDark
     val GreenText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF2ED49A) else Color(0xFF047857)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else FinscheTealDark
     val GreenOn = Color(0xFF042216)
     val TextPrimary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFF5F6FF) else Color(0xFF141432)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextPrimary else FinscheTextPrimary
     val TextSecondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA2ADC2) else Color(0xFF5A647E)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextSecondary else FinscheTextSecondary
     val Border: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF27334C) else Color(0xFFD5D2EC)
+        @Composable get() = LocalLiquidGlassTokens.current.borderSubtle
     val Error: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFF87171) else Color(0xFFDC2626)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheExpenseDark else FinscheExpense
 }
 
 private enum class AddTxTab(val label: String, val icon: ImageVector) {
@@ -217,6 +229,8 @@ fun AddTransactionScreen(
     // Lend / Owe tab
     var isLentMode by remember { mutableStateOf(true) }
     var lendPersonInput by remember { mutableStateOf("") }
+    var lendDueDate by remember { mutableStateOf<LocalDate?>(null) }
+    var showDueDatePicker by remember { mutableStateOf(false) }
     var repayDebtTarget by remember { mutableStateOf<PersonDebtSummary?>(null) }
 
     // Recurring state (default OFF)
@@ -262,6 +276,7 @@ fun AddTransactionScreen(
             activeTab = AddTxTab.LEND_OWE
             isLentMode = editingGroupItem.kind == com.finsche.app.domain.model.LendOweKind.DIRECT_LENT
             lendPersonInput = editingGroupItem.primaryPersonName
+            lendDueDate = editingGroupItem.dueDate
             amountText = fmtAmt(editingGroupItem.totalAmount)
             selectedDate = editingGroupItem.date
             description = editingTx?.notes.orEmpty()
@@ -451,6 +466,7 @@ fun AddTransactionScreen(
         isSplitMode = false
         isCustomSplit = false
         lendPersonInput = ""
+        lendDueDate = null
         isRecurring = false
         endMode = RecurrenceEndMode.NEVER
         errorMessage = null
@@ -524,6 +540,7 @@ fun AddTransactionScreen(
                         friendNames = friends,
                         splitMethod = if (isCustomSplit) SplitMethod.CUSTOM_AMOUNT else SplitMethod.EQUAL_SELECTED,
                         customSharesByName = if (isCustomSplit) customSplitResult.allocations else emptyMap(),
+                        dueDate = if (activeTab == AddTxTab.LEND_OWE) lendDueDate else null,
                         onSuccess = { handleSuccess("Record updated") },
                         onFailure = handleError
                     )
@@ -660,7 +677,8 @@ fun AddTransactionScreen(
                     isLent = isLentMode,
                     date = selectedDate,
                     notes = description,
-                    onSuccess = { handleSuccess(if (isLentMode) "I Lent saved" else "I Borrowed saved") },
+                    dueDate = lendDueDate,
+                    onSuccess = { handleSuccess(if (isLentMode) "Lent record saved" else "Borrowed record saved") },
                     onFailure = handleError
                 )
             }
@@ -878,7 +896,7 @@ fun AddTransactionScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(true to "I Lent", false to "I Borrowed").forEach { (lent, label) ->
+                            listOf(true to "I Lent Money", false to "I Borrowed Money").forEach { (lent, label) ->
                                 val selected = isLentMode == lent
                                 Box(
                                     modifier = Modifier
@@ -938,6 +956,39 @@ fun AddTransactionScreen(
                                     modifier = Modifier.clip(RoundedCornerShape(18.dp)).clickable { lendPersonInput = name }
                                 ) {
                                     Text(name, color = AddTxColors.TextPrimary, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    // Optional Due Date picker
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = AddTxColors.Card,
+                        border = BorderStroke(1.dp, AddTxColors.Border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showDueDatePicker = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = AddTxColors.PurplePrimary, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Due Date (Optional)", color = AddTxColors.TextSecondary, fontSize = 11.sp)
+                                Text(
+                                    text = lendDueDate?.let { DateUtils.formatDisplay(it) } ?: "No due date set",
+                                    color = AddTxColors.TextPrimary,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                            if (lendDueDate != null) {
+                                IconButton(onClick = { lendDueDate = null }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear due date", tint = AddTxColors.TextSecondary, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1676,7 +1727,7 @@ fun AddTransactionScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(AddTxColors.Background)
+                .background(com.finsche.app.core.theme.LocalLiquidGlassTokens.current.strongFillTop)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1847,6 +1898,27 @@ fun AddTransactionScreen(
         )
     }
 
+    if (showDueDatePicker) {
+        val initialMillis = (lendDueDate ?: selectedDate.plusDays(7)).toEpochDay() * 86_400_000L
+        val dpState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDueDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dpState.selectedDateMillis?.let { millis ->
+                        lendDueDate = LocalDate.ofEpochDay(millis / 86_400_000L)
+                    }
+                    showDueDatePicker = false
+                }) { Text("Set", color = AddTxColors.Green, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDueDatePicker = false }) { Text("Cancel", color = AddTxColors.TextSecondary) }
+            }
+        ) {
+            DatePicker(state = dpState)
+        }
+    }
+
     if (showCategoryPicker) {
         DarkCategoryPickerSheet(
             isExpenseMode = activeTab == AddTxTab.SPEND,
@@ -1861,20 +1933,38 @@ fun AddTransactionScreen(
                     AddTxTab.LEND_OWE -> Unit
                 }
             },
-            onCreateCategory = { name, parentId ->
+            onCreateCategory = { name, parentId, iconName, colorHex ->
                 val catType = when (activeTab) {
                     AddTxTab.SPEND -> CategoryType.EXPENSE
                     AddTxTab.INCOME -> CategoryType.INCOME
                     AddTxTab.SAVINGS -> CategoryType.SAVING
                     AddTxTab.LEND_OWE -> CategoryType.EXPENSE
                 }
-                viewModel.saveCustomCategory(name = name, type = catType, parentId = parentId)
+                viewModel.saveCustomCategory(name = name, type = catType, parentId = parentId, iconName = iconName, colorHex = colorHex)
             },
-            onRenameCategory = { id, newName ->
-                viewModel.renameCategory(id, newName)
+            onCreateParentWithSubs = { parentName, iconName, colorHex, subs ->
+                val catType = when (activeTab) {
+                    AddTxTab.SPEND -> CategoryType.EXPENSE
+                    AddTxTab.INCOME -> CategoryType.INCOME
+                    AddTxTab.SAVINGS -> CategoryType.SAVING
+                    AddTxTab.LEND_OWE -> CategoryType.EXPENSE
+                }
+                viewModel.createParentWithSubcategories(parentName, catType, iconName, colorHex, subs)
+            },
+            onUpdateCategory = { id, newName, iconName, colorHex, parentId ->
+                viewModel.updateCategoryDetails(id, newName, iconName, colorHex, parentId)
+            },
+            onReorderCategories = { ids ->
+                viewModel.reorderCategories(ids)
             },
             onDeleteCategory = { id ->
                 viewModel.deleteCustomCategory(id)
+            },
+            subtitleText = when (activeTab) {
+                AddTxTab.SPEND -> "Choose a category for this expense."
+                AddTxTab.INCOME -> "Choose a category for this income."
+                AddTxTab.SAVINGS -> "Choose a category for this saving."
+                AddTxTab.LEND_OWE -> "Choose a category."
             },
             onDismiss = { showCategoryPicker = false }
         )

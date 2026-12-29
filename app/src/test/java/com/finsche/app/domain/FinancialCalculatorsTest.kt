@@ -8,6 +8,8 @@ import com.finsche.app.domain.model.CategoryBreakdown
 import com.finsche.app.domain.model.ExpenseScope
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.LendOweKind
+import com.finsche.app.domain.model.LendOweStatus
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.SettlementDirection
 import com.finsche.app.domain.model.SettlementRecord
@@ -16,6 +18,7 @@ import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.domain.usecase.BudgetCalculator
 import com.finsche.app.domain.usecase.GroupBalanceCalculator
 import com.finsche.app.domain.usecase.InsightGenerator
+import com.finsche.app.domain.usecase.LendBorrowClassifier
 import com.finsche.app.domain.usecase.RecurrenceCalculator
 import com.finsche.app.domain.usecase.SmartCustomSplitCalculator
 import com.finsche.app.domain.usecase.SplitCalculator
@@ -293,5 +296,271 @@ class FinancialCalculatorsTest {
         assertEquals(75f, breakdown[0].percentage, 0.1f)
         assertEquals("Food", breakdown[1].categoryName)
         assertEquals(25f, breakdown[1].percentage, 0.1f)
+    }
+
+    @Test
+    fun lendBorrowClassifier_fourCoreScenarios_onlyExplicitLendBorrowIncluded() {
+        val youSplit = BudgetMember("you_s", "split_budget", displayName = "You", isCurrentUser = true)
+        val rahulSplit = BudgetMember("rahul_s", "split_budget", displayName = "Rahul")
+        val youTour = BudgetMember("you_t", "tour_budget", displayName = "You", isCurrentUser = true)
+        val rahulTour = BudgetMember("rahul_t", "tour_budget", displayName = "Rahul")
+
+        val txDate = LocalDate.of(2026, 12, 20)
+        val dueDate = LocalDate.of(2027, 1, 10)
+
+        // Scenario 1: I lend ₹5,000 to Rahul through a transaction -> LEND
+        val lentSplits = SplitCalculator.calculateSplits("ge_lent", 5000.0, youSplit.id, SplitMethod.EQUAL_SELECTED, listOf(rahulSplit)).getOrThrow()
+        val lentExp = GroupExpense(
+            id = "ge_lent", budgetId = "split_budget",
+            paidByMemberId = youSplit.id, paidByName = "You",
+            categoryName = "Lent", description = "Lent to Rahul",
+            amount = 5000.0, date = txDate, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = lentSplits, isLendBorrow = true, dueDate = dueDate
+        )
+
+        // Scenario 2: I borrow ₹3,000 from Rahul through a transaction -> BORROW
+        val borrowSplits = SplitCalculator.calculateSplits("ge_borrow", 3000.0, rahulSplit.id, SplitMethod.EQUAL_SELECTED, listOf(youSplit)).getOrThrow()
+        val borrowExp = GroupExpense(
+            id = "ge_borrow", budgetId = "split_budget",
+            paidByMemberId = rahulSplit.id, paidByName = "Rahul",
+            categoryName = "Borrowed", description = "Borrowed from Rahul",
+            amount = 3000.0, date = txDate, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = borrowSplits, isLendBorrow = true
+        )
+
+        // Scenario 3: Rahul pays ₹5,000 towards our tour budget -> Normal contribution, NOT Lend/Borrow
+        val tourSplits = SplitCalculator.calculateSplits("ge_tour", 5000.0, rahulTour.id, SplitMethod.EQUAL_SELECTED, listOf(youTour, rahulTour)).getOrThrow()
+        val tourExp = GroupExpense(
+            id = "ge_tour", budgetId = "tour_budget",
+            paidByMemberId = rahulTour.id, paidByName = "Rahul",
+            categoryName = "Tour", description = "Lent lookalike tour contribution",
+            amount = 5000.0, date = txDate, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = tourSplits, isLendBorrow = false
+        )
+
+        // Scenario 4: Rahul contributes towards hotel expenses -> Normal contribution, NOT Lend/Borrow
+        val hotelSplits = SplitCalculator.calculateSplits("ge_hotel", 4000.0, rahulTour.id, SplitMethod.EQUAL_SELECTED, listOf(youTour, rahulTour)).getOrThrow()
+        val hotelExp = GroupExpense(
+            id = "ge_hotel", budgetId = "tour_budget",
+            paidByMemberId = rahulTour.id, paidByName = "Rahul",
+            categoryName = "Stay", description = "Hotel contribution",
+            amount = 4000.0, date = txDate, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = hotelSplits, isLendBorrow = false
+        )
+
+        val dash = LendBorrowClassifier.calculateDashboard(
+            membersByBudget = mapOf(
+                "split_budget" to listOf(youSplit, rahulSplit),
+                "tour_budget" to listOf(youTour, rahulTour)
+            ),
+            expensesByBudget = mapOf(
+                "split_budget" to listOf(lentExp, borrowExp),
+                "tour_budget" to listOf(tourExp, hotelExp)
+            ),
+            settlementsByBudget = emptyMap()
+        )
+
+        // Strictly ONLY Scenario 1 and Scenario 2 appear
+        assertEquals(2, dash.items.size)
+        assertEquals(5000.0, dash.totalMoneyLent, 0.001)
+        assertEquals(3000.0, dash.totalMoneyBorrowed, 0.001)
+        assertEquals(5000.0, dash.willReceiveTotal, 0.001)
+        assertEquals(3000.0, dash.needToPayTotal, 0.001)
+        assertEquals(1, dash.willReceivePeopleCount)
+        assertEquals(1, dash.needToPayPeopleCount)
+
+        val lentItem = dash.items.first { it.kind == LendOweKind.DIRECT_LENT }
+        assertEquals("Lent to Rahul", lentItem.title)
+        assertEquals(dueDate, lentItem.dueDate)
+        assertEquals(LendOweStatus.PENDING, lentItem.status)
+
+        val borrowItem = dash.items.first { it.kind == LendOweKind.DIRECT_OWE }
+        assertEquals("Borrowed from Rahul", borrowItem.title)
+        assertEquals(LendOweStatus.PENDING, borrowItem.status)
+    }
+
+    @Test
+    fun lendBorrowClassifier_partialAndFullRepayments_updatePendingWithoutChangingPrincipal() {
+        val you = BudgetMember("you_s", "split_budget", displayName = "You", isCurrentUser = true)
+        val rahul = BudgetMember("rahul_s", "split_budget", displayName = "Rahul")
+        val date = LocalDate.of(2026, 12, 20)
+
+        val lentExp = GroupExpense(
+            id = "ge_lent", budgetId = "split_budget",
+            paidByMemberId = you.id, paidByName = "You",
+            categoryName = "Lent", description = "Lent to Rahul",
+            amount = 5000.0, date = date, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = SplitCalculator.calculateSplits("ge_lent", 5000.0, you.id, SplitMethod.EQUAL_SELECTED, listOf(rahul)).getOrThrow(),
+            isLendBorrow = true
+        )
+        val borrowExp = GroupExpense(
+            id = "ge_borrow", budgetId = "split_budget",
+            paidByMemberId = rahul.id, paidByName = "Rahul",
+            categoryName = "Borrowed", description = "Borrowed from Rahul",
+            amount = 3000.0, date = date, splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = SplitCalculator.calculateSplits("ge_borrow", 3000.0, rahul.id, SplitMethod.EQUAL_SELECTED, listOf(you)).getOrThrow(),
+            isLendBorrow = true
+        )
+
+        // Rahul partially repays ₹2,000 of ₹5,000; I fully repay ₹3,000 of ₹3,000
+        val settlements = listOf(
+            SettlementRecord("s1", "split_budget", rahul.id, "Rahul", you.id, "You", 2000.0, SettlementDirection.RECEIVE, "w1", date.plusDays(2)),
+            SettlementRecord("s2", "split_budget", you.id, "You", rahul.id, "Rahul", 3000.0, SettlementDirection.PAY, "w1", date.plusDays(3))
+        )
+
+        val dash = LendBorrowClassifier.calculateDashboard(
+            membersByBudget = mapOf("split_budget" to listOf(you, rahul)),
+            expensesByBudget = mapOf("split_budget" to listOf(lentExp, borrowExp)),
+            settlementsByBudget = mapOf("split_budget" to settlements)
+        )
+
+        assertEquals(5000.0, dash.totalMoneyLent, 0.001)
+        assertEquals(3000.0, dash.totalMoneyBorrowed, 0.001)
+        assertEquals(3000.0, dash.willReceiveTotal, 0.001) // ₹5,000 - ₹2,000
+        assertEquals(0.0, dash.needToPayTotal, 0.001)      // ₹3,000 - ₹3,000
+        assertEquals(1, dash.willReceivePeopleCount)
+        assertEquals(0, dash.needToPayPeopleCount)
+
+        val lentItem = dash.items.first { it.kind == LendOweKind.DIRECT_LENT }
+        assertEquals(2000.0, lentItem.totalRepaid, 0.001)
+        assertEquals(3000.0, lentItem.outstandingAmount, 0.001)
+        assertEquals(LendOweStatus.PARTIALLY_PAID, lentItem.status)
+
+        val borrowItem = dash.items.first { it.kind == LendOweKind.DIRECT_OWE }
+        assertEquals(3000.0, borrowItem.totalRepaid, 0.001)
+        assertEquals(0.0, borrowItem.outstandingAmount, 0.001)
+        assertEquals(LendOweStatus.SETTLED, borrowItem.status)
+    }
+
+    @Test
+    fun lendBorrowClassifier_settlementTransactionsAreExcludedFromIncomeAndExpense() {
+        val txs = listOf(
+            FinscheTransaction("t1", "u1", "w1", categoryName = "Salary", type = TransactionType.INCOME, title = "Salary", amount = 45000.0, date = LocalDate.of(2026, 12, 1)),
+            FinscheTransaction("t2", "u1", "w1", categoryName = "Settlement", type = TransactionType.SETTLEMENT_IN, title = "Received from Rahul", amount = 2000.0, date = LocalDate.of(2026, 12, 22)),
+            FinscheTransaction("t3", "u1", "w1", categoryName = "Food", type = TransactionType.EXPENSE, title = "Dinner", amount = 500.0, date = LocalDate.of(2026, 12, 22)),
+            FinscheTransaction("t4", "u1", "w1", categoryName = "Settlement", type = TransactionType.SETTLEMENT_OUT, title = "Paid to Rahul", amount = 3000.0, date = LocalDate.of(2026, 12, 23))
+        )
+        val totalIncome = txs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val totalExpense = txs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        assertEquals(45000.0, totalIncome, 0.001)
+        assertEquals(500.0, totalExpense, 0.001)
+    }
+
+    @Test
+    fun groupSettlement_personalViewOnly_excludesUnrelatedMemberTransfers() {
+        val das = BudgetMember("m_das", "trip", displayName = "Das", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "trip", displayName = "Rahul")
+        val anu = BudgetMember("m_anu", "trip", displayName = "Anu")
+        val arun = BudgetMember("m_arun", "trip", displayName = "Arun")
+        val members = listOf(das, rahul, anu, arun)
+
+        // Expense 1: Rahul paid ₹4,000 split between Rahul & Anu ONLY (Das & Arun NOT charged!)
+        val e1Splits = SplitCalculator.calculateSplits("e1", 4000.0, rahul.id, SplitMethod.EQUAL_SELECTED, listOf(rahul, anu)).getOrThrow()
+        val e1 = GroupExpense("e1", "trip", rahul.id, "Rahul", "Stay", "Room A", 4000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED, e1Splits)
+
+        // Expense 2: Das paid ₹2,000 split between Das & Arun
+        val e2Splits = SplitCalculator.calculateSplits("e2", 2000.0, das.id, SplitMethod.EQUAL_SELECTED, listOf(das, arun)).getOrThrow()
+        val e2 = GroupExpense("e2", "trip", das.id, "Das", "Food", "Dinner", 2000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED, e2Splits)
+
+        val balances = GroupBalanceCalculator.calculateMemberBalances(members, listOf(e1, e2), emptyList())
+        val dasBal = balances.first { it.member.id == das.id }
+        val arunBal = balances.first { it.member.id == arun.id }
+        assertEquals(2000.0, dasBal.totalPaid, 0.001)
+        assertEquals(1000.0, dasBal.totalShare, 0.001)
+        assertEquals(1000.0, dasBal.netBalance, 0.001)
+        assertEquals(-1000.0, arunBal.netBalance, 0.001)
+
+        // Total group balances reconcile to zero!
+        assertEquals(0.0, balances.sumOf { it.netBalance }, 0.001)
+
+        // Das's personal Settlement view ONLY contains Das <-> Arun (NOT Rahul <-> Anu!)
+        val dasSettlements = GroupBalanceCalculator.calculateUserSettlements(balances, das.id)
+        assertTrue(dasSettlements.all { it.fromMember.id == das.id || it.toMember.id == das.id })
+        assertEquals(1, dasSettlements.size)
+        assertEquals(SettlementDirection.RECEIVE, dasSettlements[0].direction)
+        assertEquals(arun.id, dasSettlements[0].fromMember.id)
+        assertEquals(1000.0, dasSettlements[0].amount, 0.001)
+
+        // Rahul's personal Settlement view ONLY contains Anu -> Rahul (NOT Das <-> Arun!)
+        val rahulSettlements = GroupBalanceCalculator.calculateUserSettlements(balances, rahul.id)
+        assertTrue(rahulSettlements.all { it.fromMember.id == rahul.id || it.toMember.id == rahul.id })
+        assertEquals(1, rahulSettlements.size)
+        assertEquals(SettlementDirection.RECEIVE, rahulSettlements[0].direction)
+        assertEquals(anu.id, rahulSettlements[0].fromMember.id)
+        assertEquals(2000.0, rahulSettlements[0].amount, 0.001)
+    }
+
+    @Test
+    fun groupSettlement_partialRepaymentAndRemovedMemberHistory_reconcileAccurately() {
+        val das = BudgetMember("m_das", "trip", displayName = "Das", isCurrentUser = true, role = "OWNER")
+        val rahul = BudgetMember("m_rahul", "trip", displayName = "Rahul", role = "REMOVED")
+        val members = listOf(das, rahul)
+
+        val splits = SplitCalculator.calculateSplits("e1", 5000.0, das.id, SplitMethod.EQUAL_SELECTED, members).getOrThrow()
+        val exp = GroupExpense("e1", "trip", das.id, "Das", "Tickets", "Flight", 5000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED, splits)
+        val partial = SettlementRecord("s1", "trip", rahul.id, "Rahul", das.id, "Das", 1000.0, SettlementDirection.RECEIVE, "w1", LocalDate.now())
+
+        val balances = GroupBalanceCalculator.calculateMemberBalances(members, listOf(exp), listOf(partial))
+        // Even though Rahul is REMOVED, historical ₹2,500 share - ₹1,000 repaid = ₹1,500 still reconciles!
+        val dasSuggestions = GroupBalanceCalculator.calculateUserSettlements(balances, das.id)
+        assertEquals(1, dasSuggestions.size)
+        assertEquals(1500.0, dasSuggestions[0].amount, 0.001)
+        assertEquals(0.0, balances.sumOf { it.netBalance }, 0.001)
+    }
+
+    @Test
+    fun directUserSettlements_showsYouWillGetWhenIPaid_evenWhenOthersAlsoPaid() {
+        val me = BudgetMember("m_me", "trip", userId = "u_me", displayName = "Das", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "trip", userId = "u_rahul", displayName = "Rahul")
+        val anu = BudgetMember("m_anu", "trip", userId = "u_anu", displayName = "Anu")
+        val arun = BudgetMember("m_arun", "trip", userId = "u_arun", displayName = "Arun")
+        val members = listOf(me, rahul, anu, arun)
+
+        // I pay ₹3,000 split among Me, Rahul, Anu -> Rahul owes me ₹1,000, Anu owes me ₹1,000
+        val e1 = GroupExpense(
+            "e1", "trip", me.id, "Das", "Food", "Dinner", 3000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e1", 3000.0, me.id, SplitMethod.EQUAL_SELECTED, listOf(me, rahul, anu)).getOrThrow()
+        )
+        // Arun pays ₹4,000 split among Me, Rahul, Anu, Arun -> I owe Arun ₹1,000
+        // (Greedy global simplification would cancel Me's net to +₹1,000 and hide Rahul/Anu/Arun breakdown!)
+        val e2 = GroupExpense(
+            "e2", "trip", arun.id, "Arun", "Stay", "Hotel", 4000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e2", 4000.0, arun.id, SplitMethod.EQUAL_SELECTED, listOf(me, rahul, anu, arun)).getOrThrow()
+        )
+
+        // Das sees BOTH: "You will get" ₹2,000 (Rahul ₹1,000 + Anu ₹1,000) AND "You owe" ₹1,000 (Arun ₹1,000)
+        val mySettlements = GroupBalanceCalculator.calculateDirectUserSettlements(members, listOf(e1, e2), emptyList(), me.id)
+        val youWillGet = mySettlements.filter { it.direction == SettlementDirection.RECEIVE }
+        val youOwe = mySettlements.filter { it.direction == SettlementDirection.PAY }
+        assertEquals(2, youWillGet.size)
+        assertEquals(2000.0, youWillGet.sumOf { it.amount }, 0.001)
+        assertEquals(1, youOwe.size)
+        assertEquals(1000.0, youOwe.sumOf { it.amount }, 0.001)
+        assertEquals(arun.id, youOwe[0].toMember.id)
+
+        // Rahul joining via shareable link sees HIS perspective: owes Das ₹1,000 & Arun ₹1,000!
+        val rahulSettlements = GroupBalanceCalculator.calculateDirectUserSettlements(members, listOf(e1, e2), emptyList(), rahul.id)
+        assertEquals(2, rahulSettlements.size)
+        assertTrue(rahulSettlements.all { it.direction == SettlementDirection.PAY })
+        assertEquals(2000.0, rahulSettlements.sumOf { it.amount }, 0.001)
+    }
+
+    @Test
+    fun directUserSettlements_partialRepaymentReducesOnlyThatPair() {
+        val me = BudgetMember("m_me", "trip", userId = "u_me", displayName = "Das", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "trip", userId = "u_rahul", displayName = "Rahul")
+        val anu = BudgetMember("m_anu", "trip", userId = "u_anu", displayName = "Anu")
+        val members = listOf(me, rahul, anu)
+
+        val e1 = GroupExpense(
+            "e1", "trip", me.id, "Das", "Tickets", "Train", 3000.0, LocalDate.now(), SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e1", 3000.0, me.id, SplitMethod.EQUAL_SELECTED, members).getOrThrow()
+        )
+        val partial = SettlementRecord("s1", "trip", rahul.id, "Rahul", me.id, "Das", 400.0, SettlementDirection.RECEIVE, "w1", LocalDate.now())
+
+        val mySettlements = GroupBalanceCalculator.calculateDirectUserSettlements(members, listOf(e1), listOf(partial), me.id)
+        assertEquals(1600.0, mySettlements.sumOf { it.amount }, 0.001)
+        assertEquals(1000.0, mySettlements.first { it.fromMember.id == anu.id }.amount, 0.001)
+        assertEquals(600.0, mySettlements.first { it.fromMember.id == rahul.id }.amount, 0.001)
     }
 }

@@ -174,7 +174,9 @@ data class GroupExpenseEntity(
     val splitMethod: String,
     val linkedTransactionId: String? = null,
     val createdAtMs: Long = System.currentTimeMillis(),
-    val expenseScope: String = "GROUP"
+    val expenseScope: String = "GROUP",
+    val isLendBorrow: Boolean = false,
+    val dueDate: String? = null
 )
 
 @Entity(
@@ -237,6 +239,24 @@ data class RecurringTransactionEntity(
     val nextOccurrence: String,
     val lastProcessedDate: String? = null,
     val status: String = "ACTIVE"
+)
+
+@Entity(
+    tableName = "group_invitations",
+    indices = [
+        Index("budgetId"),
+        Index(value = ["token"], unique = true)
+    ]
+)
+data class GroupInvitationEntity(
+    @PrimaryKey val id: String,
+    val budgetId: String,
+    val token: String,
+    val createdByUserId: String,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val expiresAtMs: Long,
+    val isRevoked: Boolean = false,
+    val acceptedCount: Int = 0
 )
 
 @Entity(

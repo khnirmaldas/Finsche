@@ -39,6 +39,28 @@
                     android:host="login-callback"
                     android:scheme="finsche" />
             </intent-filter>
+            <!-- Shareable Group Trip invite deep link (App Link + custom scheme fallback) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="finsche.app"
+                    android:pathPrefix="/join"
+                    android:scheme="https" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="join"
+                    android:scheme="finsche" />
+            </intent-filter>
         </activity>
     </application>
 

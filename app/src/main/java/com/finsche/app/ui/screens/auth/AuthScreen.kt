@@ -83,6 +83,11 @@ import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealSoft
 import com.finsche.app.core.theme.LocalFinscheDarkTheme
 import com.finsche.app.ui.components.PrimaryGradientButton
+import com.finsche.app.ui.components.glass.GlassCard
+import com.finsche.app.ui.components.glass.GlassDialog
+import com.finsche.app.ui.components.glass.GlassTextField
+import com.finsche.app.ui.components.glass.LiquidGlassLevel
+import com.finsche.app.ui.components.glass.liquidGlassSurface
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -126,7 +131,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
         // Subtle bottom brand wave matching UI showcase
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -215,10 +220,9 @@ fun AuthScreen(
 
             if (!showEmailForm) {
                 // Google OAuth button
-                OutlinedButton(
-                    enabled = !state.isLoading && !isGoogleSignInInProgress,
+                GlassCard(
                     onClick = {
-                        if (isGoogleSignInInProgress) return@OutlinedButton
+                        if (state.isLoading || isGoogleSignInInProgress) return@GlassCard
                         if (!viewModel.isGoogleOAuthAvailable) {
                             val reason = when {
                                 !SupabaseConfig.isConfigured ->
@@ -335,42 +339,56 @@ fun AuthScreen(
                             }
                         }
                     },
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 16.dp,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, FinscheAdaptiveColors.cardBorder)
+                        .height(54.dp)
                 ) {
-                    Text("G", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF4285F4))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Continue with Google",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = FinscheAdaptiveColors.heading
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text("G", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF4285F4))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Continue with Google",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = FinscheAdaptiveColors.heading
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                OutlinedButton(
+                GlassCard(
                     onClick = {
                         isCreateAccount = false
                         showEmailForm = true
                         viewModel.clearMessages()
                     },
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 16.dp,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, FinscheAdaptiveColors.cardBorder)
+                        .height(54.dp)
                 ) {
-                    Icon(Icons.Outlined.Email, contentDescription = null, tint = FinscheAdaptiveColors.heading, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "Continue with Email",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = FinscheAdaptiveColors.heading
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Outlined.Email, contentDescription = null, tint = FinscheAdaptiveColors.heading, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Continue with Email",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = FinscheAdaptiveColors.heading
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(18.dp))
@@ -399,73 +417,72 @@ fun AuthScreen(
                     )
                 }
             } else {
-                // Email Sign-In / Sign-Up Form
-                if (isCreateAccount) {
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text("Full Name") },
-                        leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email Address") },
-                    leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                // Email Sign-In / Sign-Up Form inside frosted glass container
+                GlassCard(
+                    level = LiquidGlassLevel.Medium,
+                    cornerRadius = 22.dp,
                     modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                contentDescription = "Toggle password"
-                            )
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (!isCreateAccount) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { showForgotDialog = true }) {
-                            Text("Forgot password?", color = FinscheBlue, fontSize = 13.sp)
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(16.dp))
-                }
-
-                PrimaryGradientButton(
-                    text = if (isCreateAccount) "Create Account" else "Sign In",
-                    enabled = !state.isLoading,
-                    onClick = {
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         if (isCreateAccount) {
-                            viewModel.signUpWithEmail(fullName, email, password)
-                        } else {
-                            viewModel.signInWithEmail(email, password)
+                            GlassTextField(
+                                value = fullName,
+                                onValueChange = { fullName = it },
+                                label = { Text("Full Name") },
+                                leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) }
+                            )
+                            Spacer(Modifier.height(12.dp))
                         }
+
+                        GlassTextField(
+                            value = email,
+                            onValueChange = { email = it },
+                            label = { Text("Email Address") },
+                            leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                        )
+                        Spacer(Modifier.height(12.dp))
+
+                        GlassTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text("Password") },
+                            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        contentDescription = "Toggle password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                        )
+
+                        if (!isCreateAccount) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { showForgotDialog = true }) {
+                                    Text("Forgot password?", color = FinscheAdaptiveColors.indigoAccent, fontSize = 13.sp)
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.height(16.dp))
+                        }
+
+                        PrimaryGradientButton(
+                            text = if (isCreateAccount) "Create Account" else "Sign In",
+                            enabled = !state.isLoading,
+                            onClick = {
+                                if (isCreateAccount) {
+                                    viewModel.signUpWithEmail(fullName, email, password)
+                                } else {
+                                    viewModel.signInWithEmail(email, password)
+                                }
+                            }
+                        )
                     }
-                )
+                }
 
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -546,17 +563,14 @@ fun AuthScreen(
 
     if (showForgotDialog) {
         var resetEmail by remember { mutableStateOf(email) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showForgotDialog = false },
             title = { Text("Reset Password") },
             text = {
-                OutlinedTextField(
+                GlassTextField(
                     value = resetEmail,
                     onValueChange = { resetEmail = it },
-                    label = { Text("Email Address") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("Email Address") }
                 )
             },
             confirmButton = {
@@ -564,7 +578,7 @@ fun AuthScreen(
                     viewModel.sendPasswordReset(resetEmail)
                     showForgotDialog = false
                 }) {
-                    Text("Send Link", color = FinscheAdaptiveColors.heading, fontWeight = FontWeight.Bold)
+                    Text("Send Link", color = FinscheAdaptiveColors.indigoAccent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

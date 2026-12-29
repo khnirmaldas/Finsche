@@ -9,7 +9,12 @@ import com.finsche.app.domain.model.ExpenseSplit
 import com.finsche.app.domain.model.FinancialObservation
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.GroupExpense
+import com.finsche.app.domain.model.LendOweDashboard
+import com.finsche.app.domain.model.LendOweItem
+import com.finsche.app.domain.model.LendOweKind
+import com.finsche.app.domain.model.LendOweStatus
 import com.finsche.app.domain.model.MemberBalance
+import com.finsche.app.domain.model.ParticipantLedgerRow
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.SettlementDirection
 import com.finsche.app.domain.model.SettlementRecord
@@ -364,6 +369,83 @@ object GroupBalanceCalculator {
         }
         return suggestions
     }
+
+    /**
+     * Computes DIRECT pairwise settlements strictly involving [currentUserMemberId].
+     *
+     * Unlike global greedy debt simplification, this NEVER cancels out a friend's direct
+     * debt to you against an unrelated third party you owe. Whenever you pay a shared
+     * group expense, every participating friend appears cleanly under "You will get";
+     * whenever another person pays a shared expense involving you, they appear cleanly
+     * under "You owe" (and vice-versa for any joined participant viewing their own app).
+     */
+    fun calculateDirectUserSettlements(
+        members: List<BudgetMember>,
+        expenses: List<GroupExpense>,
+        settlements: List<SettlementRecord>,
+        currentUserMemberId: String?
+    ): List<SettlementSuggestion> {
+        if (currentUserMemberId.isNullOrBlank()) return emptyList()
+        val memberMap = members.associateBy { it.id }
+        val currentMember = memberMap[currentUserMemberId] ?: return emptyList()
+
+        // Positive = counterparty owes currentUser; Negative = currentUser owes counterparty
+        val netOwedToMe = mutableMapOf<String, Double>()
+
+        expenses.filter { it.scope == ExpenseScope.GROUP }.forEach { expense ->
+            if (expense.paidByMemberId == currentUserMemberId) {
+                expense.splits.forEach { split ->
+                    if (split.memberId != currentUserMemberId && split.owedAmount >= 0.01) {
+                        netOwedToMe[split.memberId] = (netOwedToMe[split.memberId] ?: 0.0) + split.owedAmount
+                    }
+                }
+            } else {
+                val mySplit = expense.splits.firstOrNull { it.memberId == currentUserMemberId }
+                if (mySplit != null && mySplit.owedAmount >= 0.01) {
+                    val payerId = expense.paidByMemberId
+                    netOwedToMe[payerId] = (netOwedToMe[payerId] ?: 0.0) - mySplit.owedAmount
+                }
+            }
+        }
+
+        settlements.filter { it.status == "CONFIRMED" }.forEach { s ->
+            when {
+                s.toMemberId == currentUserMemberId && s.fromMemberId != currentUserMemberId -> {
+                    netOwedToMe[s.fromMemberId] = (netOwedToMe[s.fromMemberId] ?: 0.0) - s.amount
+                }
+                s.fromMemberId == currentUserMemberId && s.toMemberId != currentUserMemberId -> {
+                    netOwedToMe[s.toMemberId] = (netOwedToMe[s.toMemberId] ?: 0.0) + s.amount
+                }
+            }
+        }
+
+        return netOwedToMe.mapNotNull { (otherId, rawNet) ->
+            val rounded = (rawNet * 100.0).roundToLong() / 100.0
+            if (abs(rounded) < 0.01) return@mapNotNull null
+            val otherMember = memberMap[otherId] ?: BudgetMember(
+                id = otherId,
+                budgetId = currentMember.budgetId,
+                displayName = expenses.firstOrNull { it.paidByMemberId == otherId }?.paidByName ?: "Member"
+            )
+            if (rounded > 0.0) {
+                SettlementSuggestion(
+                    id = "${otherMember.id}_${currentMember.id}",
+                    fromMember = otherMember,
+                    toMember = currentMember,
+                    amount = rounded,
+                    direction = SettlementDirection.RECEIVE
+                )
+            } else {
+                SettlementSuggestion(
+                    id = "${currentMember.id}_${otherMember.id}",
+                    fromMember = currentMember,
+                    toMember = otherMember,
+                    amount = abs(rounded),
+                    direction = SettlementDirection.PAY
+                )
+            }
+        }.sortedByDescending { it.amount }
+    }
 }
 
 object RecurrenceCalculator {
@@ -551,5 +633,193 @@ object BudgetCalculator {
                 )
             }
             .sortedByDescending { it.amount }
+    }
+}
+
+/**
+ * Strict, explicit Lend & Borrow classifier.
+ *
+ * Rules:
+ * - ONLY expenses explicitly flagged with [GroupExpense.isLendBorrow] == true
+ *   (created via "I Lent Money" or "I Borrowed Money") are classified as Lend/Borrow.
+ * - Normal group/trip/tour/hotel/food/transport contributions are NEVER inferred
+ *   as Lend or Borrow based on who paid, descriptions, names, or category labels.
+ * - Repayments (confirmed settlements) reduce pending receivable/payable totals FIFO
+ *   per counterparty without ever creating new income or expense entries.
+ */
+object LendBorrowClassifier {
+
+    fun calculateDashboard(
+        membersByBudget: Map<String, List<BudgetMember>>,
+        expensesByBudget: Map<String, List<GroupExpense>>,
+        settlementsByBudget: Map<String, List<SettlementRecord>>
+    ): LendOweDashboard {
+        val items = mutableListOf<LendOweItem>()
+        val receivablePeople = mutableSetOf<String>()
+        val payablePeople = mutableSetOf<String>()
+        var totalMoneyLent = 0.0
+        var totalMoneyBorrowed = 0.0
+        var totalWillReceive = 0.0
+        var totalNeedToPay = 0.0
+
+        val budgetIds = (membersByBudget.keys + expensesByBudget.keys).distinct()
+        budgetIds.forEach { budgetId ->
+            val members = membersByBudget[budgetId].orEmpty()
+            val memberMap = members.associateBy { it.id }
+            val currentUserMember = members.firstOrNull { it.isCurrentUser } ?: return@forEach
+
+            // STRICT RULE: Include ONLY explicitly flagged Lend / Borrow records.
+            val lendBorrowExpenses = expensesByBudget[budgetId].orEmpty()
+                .filter { it.isLendBorrow }
+                .sortedBy { it.date }
+            if (lendBorrowExpenses.isEmpty()) return@forEach
+
+            val budgetSettlements = settlementsByBudget[budgetId].orEmpty()
+                .filter { it.status == "CONFIRMED" }
+
+            val receivePool = mutableMapOf<String, Double>() // fromMemberId -> repaid to user
+            val payPool = mutableMapOf<String, Double>()     // toMemberId -> user repaid them
+            budgetSettlements.forEach { s ->
+                if (s.toMemberId == currentUserMember.id) {
+                    receivePool[s.fromMemberId] = (receivePool[s.fromMemberId] ?: 0.0) + s.amount
+                } else if (s.fromMemberId == currentUserMember.id) {
+                    payPool[s.toMemberId] = (payPool[s.toMemberId] ?: 0.0) + s.amount
+                }
+            }
+
+            lendBorrowExpenses.forEach { exp ->
+                val userPaid = exp.paidByMemberId == currentUserMember.id
+                val kind = if (userPaid) LendOweKind.DIRECT_LENT else LendOweKind.DIRECT_OWE
+
+                if (kind == LendOweKind.DIRECT_OWE) {
+                    val payer = memberMap[exp.paidByMemberId] ?: BudgetMember(
+                        id = exp.paidByMemberId,
+                        budgetId = budgetId,
+                        displayName = exp.paidByName
+                    )
+                    val principal = exp.amount
+                    totalMoneyBorrowed += principal
+                    val avail = payPool[payer.id] ?: 0.0
+                    val applied = minOf(avail, principal)
+                    payPool[payer.id] = (avail - applied).coerceAtLeast(0.0)
+                    val out = (principal - applied).coerceAtLeast(0.0)
+                    if (out >= 0.01) {
+                        totalNeedToPay += out
+                        payablePeople.add(payer.displayName.lowercase())
+                    }
+                    val relatedRepayments = budgetSettlements.filter {
+                        it.toMemberId == payer.id && it.fromMemberId == currentUserMember.id
+                    }
+                    val status = when {
+                        out < 0.01 -> LendOweStatus.SETTLED
+                        applied > 0.01 -> LendOweStatus.PARTIALLY_PAID
+                        else -> LendOweStatus.PENDING
+                    }
+                    items.add(
+                        LendOweItem(
+                            groupExpenseId = exp.id,
+                            budgetId = budgetId,
+                            kind = LendOweKind.DIRECT_OWE,
+                            title = "Borrowed from ${payer.displayName}",
+                            categoryName = exp.categoryName,
+                            counterpartySummary = payer.displayName,
+                            primaryPersonName = payer.displayName,
+                            date = exp.date,
+                            totalAmount = principal,
+                            userShare = principal,
+                            totalRepaid = applied,
+                            outstandingAmount = out,
+                            status = status,
+                            participants = listOf(
+                                ParticipantLedgerRow(
+                                    member = currentUserMember,
+                                    isCurrentUser = true,
+                                    share = principal,
+                                    repaid = applied,
+                                    outstanding = out
+                                )
+                            ),
+                            repayments = relatedRepayments,
+                            linkedTransactionId = exp.linkedTransactionId,
+                            currentUserMember = currentUserMember,
+                            counterpartyMember = payer,
+                            dueDate = exp.dueDate
+                        )
+                    )
+                } else {
+                    val otherSplit = exp.splits.firstOrNull { it.memberId != currentUserMember.id }
+                    val borrower = otherSplit?.let { split ->
+                        memberMap[split.memberId] ?: BudgetMember(
+                            id = split.memberId,
+                            budgetId = budgetId,
+                            displayName = split.memberName
+                        )
+                    } ?: BudgetMember(
+                        id = exp.id,
+                        budgetId = budgetId,
+                        displayName = exp.description.removePrefix("Lent to ").trim().ifBlank { "Friend" }
+                    )
+                    val principal = otherSplit?.owedAmount ?: exp.amount
+                    totalMoneyLent += principal
+                    val avail = receivePool[borrower.id] ?: 0.0
+                    val applied = minOf(avail, principal)
+                    receivePool[borrower.id] = (avail - applied).coerceAtLeast(0.0)
+                    val out = (principal - applied).coerceAtLeast(0.0)
+                    if (out >= 0.01) {
+                        totalWillReceive += out
+                        receivablePeople.add(borrower.displayName.lowercase())
+                    }
+                    val relatedRepayments = budgetSettlements.filter {
+                        it.fromMemberId == borrower.id && it.toMemberId == currentUserMember.id
+                    }
+                    val status = when {
+                        out < 0.01 -> LendOweStatus.SETTLED
+                        applied > 0.01 -> LendOweStatus.PARTIALLY_PAID
+                        else -> LendOweStatus.PENDING
+                    }
+                    items.add(
+                        LendOweItem(
+                            groupExpenseId = exp.id,
+                            budgetId = budgetId,
+                            kind = LendOweKind.DIRECT_LENT,
+                            title = "Lent to ${borrower.displayName}",
+                            categoryName = exp.categoryName,
+                            counterpartySummary = borrower.displayName,
+                            primaryPersonName = borrower.displayName,
+                            date = exp.date,
+                            totalAmount = principal,
+                            userShare = 0.0,
+                            totalRepaid = applied,
+                            outstandingAmount = out,
+                            status = status,
+                            participants = listOf(
+                                ParticipantLedgerRow(
+                                    member = borrower,
+                                    isCurrentUser = false,
+                                    share = principal,
+                                    repaid = applied,
+                                    outstanding = out
+                                )
+                            ),
+                            repayments = relatedRepayments,
+                            linkedTransactionId = exp.linkedTransactionId,
+                            currentUserMember = currentUserMember,
+                            counterpartyMember = borrower,
+                            dueDate = exp.dueDate
+                        )
+                    )
+                }
+            }
+        }
+
+        return LendOweDashboard(
+            totalMoneyLent = totalMoneyLent,
+            totalMoneyBorrowed = totalMoneyBorrowed,
+            willReceiveTotal = totalWillReceive,
+            willReceivePeopleCount = receivablePeople.size,
+            needToPayTotal = totalNeedToPay,
+            needToPayPeopleCount = payablePeople.size,
+            items = items.sortedByDescending { it.date }
+        )
     }
 }

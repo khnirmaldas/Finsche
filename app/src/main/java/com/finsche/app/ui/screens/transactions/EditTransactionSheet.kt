@@ -59,6 +59,7 @@ import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheExpense
 import com.finsche.app.core.theme.FinschePurplePrimary
 import com.finsche.app.core.theme.FinscheTeal
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
 import com.finsche.app.core.util.CurrencyFormatter
 import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.BankAccount
@@ -138,7 +139,7 @@ fun EditTransactionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = LocalLiquidGlassTokens.current.strongFillTop,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(

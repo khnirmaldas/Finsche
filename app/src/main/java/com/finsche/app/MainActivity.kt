@@ -1,5 +1,6 @@
 package com.finsche.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.finsche.app.core.security.AppPreferences
 import com.finsche.app.core.security.UserPreferences
@@ -26,10 +28,30 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var userPreferences: UserPreferences
 
+    private val pendingInviteToken = mutableStateOf<String?>(null)
+
+    private fun extractInviteToken(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        return when {
+            data.scheme == "https" && data.host == "finsche.app" && data.path?.startsWith("/join/") == true ->
+                data.lastPathSegment?.takeIf { it.isNotBlank() }
+            data.scheme == "finsche" && data.host == "join" ->
+                data.pathSegments.firstOrNull()?.takeIf { it.isNotBlank() }
+            else -> null
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractInviteToken(intent)?.let { pendingInviteToken.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        pendingInviteToken.value = extractInviteToken(intent)
 
         // Default to FLAG_SECURE before Compose attaches if enabled (never expose balances in screenshots)
         val initialPrefs = runBlocking { userPreferences.preferences.first() }
@@ -53,7 +75,10 @@ class MainActivity : ComponentActivity() {
             }
             applyScreenshotProtection(prefs.screenshotProtectionEnabled)
             FinscheTheme(darkTheme = prefs.darkThemeEnabled) {
-                FinscheNavHost()
+                FinscheNavHost(
+                    incomingInviteToken = pendingInviteToken.value,
+                    onInviteTokenConsumed = { pendingInviteToken.value = null }
+                )
             }
         }
     }

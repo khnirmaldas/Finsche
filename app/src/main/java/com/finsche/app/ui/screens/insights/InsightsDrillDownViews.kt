@@ -77,6 +77,7 @@ import com.finsche.app.ui.components.ExpenseDonutChart
 import com.finsche.app.ui.components.FinscheCard
 import com.finsche.app.ui.components.FinscheSubTopBar
 import com.finsche.app.ui.components.TrendLineChart
+import com.finsche.app.ui.components.glass.GlassProgressIndicator
 import com.finsche.app.ui.components.categoryColorForName
 import kotlin.math.abs
 
@@ -91,7 +92,7 @@ internal fun ExpenseInsightsView(
         (((state.totalExpenses - state.prevExpenses) / state.prevExpenses) * 100.0).toInt()
     } else null
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = "Expense Insights", onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -158,7 +159,7 @@ internal fun IncomeInsightsView(
 ) {
     val deltaPct = if (state.prevIncome > 0) (((state.totalIncome - state.prevIncome) / state.prevIncome) * 100.0).toInt() else null
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = "Income Insights", onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -215,7 +216,7 @@ internal fun SavingsInsightsView(
     onBack: () -> Unit,
     onSelectDestination: (String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = "Savings Insights", onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -267,7 +268,7 @@ internal fun LendOweInsightsView(
     onBack: () -> Unit,
     onSelectPerson: (PersonLedgerAggregate) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = "Lent / Borrowed Insights", onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -346,7 +347,7 @@ internal fun PersonSettlementDetailView(
 ) {
     var settleTarget by remember { mutableStateOf<LendOweItem?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = person.personName, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -453,7 +454,7 @@ internal fun PersonalBudgetInsightsView(
     onBack: () -> Unit,
     onOpenBudget: (String) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = "Personal Budget Insights", onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -505,12 +506,11 @@ internal fun PersonalBudgetInsightsView(
                                     color = statusColor
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { row.budget.utilizationFraction.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
-                                color = statusColor,
-                                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                strokeCap = StrokeCap.Round
+                            GlassProgressIndicator(
+                                progress = row.budget.utilizationFraction.coerceIn(0f, 1f),
+                                height = 6.dp,
+                                startColor = statusColor.copy(alpha = 0.85f),
+                                endColor = statusColor
                             )
                         }
                     }
@@ -532,7 +532,7 @@ internal fun EventFinancialReportView(
     val expenses by remember(budgetId) { viewModel.observeEventExpenses(budgetId) }.collectAsState(initial = emptyList())
     val breakdowns = remember(expenses) { BudgetCalculator.calculateEventCategoryBreakdown(expenses) }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = budget?.name ?: "Event Report", onBack = onBack)
         val b = budget
         if (b == null) {
@@ -593,7 +593,7 @@ internal fun TransactionListDrillDownView(
     currencySymbol: String,
     onBack: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = title, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -639,7 +639,7 @@ internal fun EventCategoryDrillDownView(
     currencySymbol: String,
     onBack: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Transparent)) {
         FinscheSubTopBar(title = title, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -686,12 +686,11 @@ private fun ClickableBreakdownRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(item.categoryName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
                 Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { (item.percentage / 100f).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                    color = c,
-                    trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                    strokeCap = StrokeCap.Round
+                GlassProgressIndicator(
+                    progress = (item.percentage / 100f).coerceIn(0f, 1f),
+                    height = 5.dp,
+                    startColor = c.copy(alpha = 0.82f),
+                    endColor = c
                 )
             }
             Spacer(Modifier.width(12.dp))

@@ -1,5 +1,12 @@
 package com.finsche.app.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -24,8 +32,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.finsche.app.core.theme.LiquidGlassMotion
+import com.finsche.app.core.theme.LocalReducedMotion
 import com.finsche.app.ui.components.BottomNavTab
 import com.finsche.app.ui.components.FinscheBottomBar
+import com.finsche.app.ui.components.glass.LiquidGlassBackdrop
 import com.finsche.app.ui.screens.accounts.BankAccountsScreen
 import com.finsche.app.ui.screens.auth.AuthScreen
 import com.finsche.app.ui.screens.auth.AuthViewModel
@@ -37,6 +48,7 @@ import com.finsche.app.ui.screens.budget.BudgetDetailScreen
 import com.finsche.app.ui.screens.budget.BudgetScreen
 import com.finsche.app.ui.screens.budget.BudgetViewModel
 import com.finsche.app.ui.screens.budget.CreateBudgetScreen
+import com.finsche.app.ui.screens.budget.JoinTripScreen
 import com.finsche.app.ui.screens.home.FinanceViewModel
 import com.finsche.app.ui.screens.home.HomeScreen
 import com.finsche.app.ui.screens.insights.InsightsScreen
@@ -55,10 +67,21 @@ import com.finsche.app.ui.screens.transactions.AddTransactionScreen
 import com.finsche.app.ui.screens.transactions.TransactionsScreen
 
 @Composable
-fun FinscheNavHost() {
+fun FinscheNavHost(
+    incomingInviteToken: String? = null,
+    onInviteTokenConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    androidx.compose.runtime.LaunchedEffect(incomingInviteToken) {
+        val token = incomingInviteToken?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        navController.navigate("join_trip/$token") {
+            launchSingleTop = true
+        }
+        onInviteTokenConsumed()
+    }
 
     // Shared ViewModels keep state reactive across tabs without redundant DB queries
     val authViewModel: AuthViewModel = hiltViewModel()
@@ -108,25 +131,50 @@ fun FinscheNavHost() {
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (showBottomBar) {
-                FinscheBottomBar(
-                    currentRoute = currentRoute,
-                    onTabSelected = { tab: BottomNavTab -> navigateToTab(tab.route) },
-                    onAddClick = { navController.navigate("add_transaction") }
-                )
+    val reducedMotion = LocalReducedMotion.current
+    val navAnimMs = if (reducedMotion) 0 else LiquidGlassMotion.ScreenDurationMs
+
+    LiquidGlassBackdrop {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (showBottomBar) {
+                    FinscheBottomBar(
+                        currentRoute = currentRoute,
+                        onTabSelected = { tab: BottomNavTab -> navigateToTab(tab.route) },
+                        onAddClick = { navController.navigate("add_transaction") }
+                    )
+                }
             }
-        }
-    ) { scaffoldPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = "splash",
-                modifier = Modifier.fillMaxSize()
-            ) {
+        ) { scaffoldPadding ->
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = "splash",
+                    modifier = Modifier.fillMaxSize(),
+                    enterTransition = {
+                        if (reducedMotion) EnterTransition.None
+                        else fadeIn(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) +
+                            slideInHorizontally(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) { it / 16 }
+                    },
+                    exitTransition = {
+                        if (reducedMotion) ExitTransition.None
+                        else fadeOut(tween(navAnimMs / 2, easing = LiquidGlassMotion.StandardEasing)) +
+                            slideOutHorizontally(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) { -it / 20 }
+                    },
+                    popEnterTransition = {
+                        if (reducedMotion) EnterTransition.None
+                        else fadeIn(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) +
+                            slideInHorizontally(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) { -it / 16 }
+                    },
+                    popExitTransition = {
+                        if (reducedMotion) ExitTransition.None
+                        else fadeOut(tween(navAnimMs / 2, easing = LiquidGlassMotion.StandardEasing)) +
+                            slideOutHorizontally(tween(navAnimMs, easing = LiquidGlassMotion.StandardEasing)) { it / 16 }
+                    }
+                ) {
             composable("splash") {
                 SplashScreen(
                         viewModel = authViewModel,
@@ -347,20 +395,45 @@ fun FinscheNavHost() {
                         onOpenAddTransaction = { navController.navigate("add_transaction") },
                         onEditBudget = { id, mode ->
                             navController.navigate("create_budget?mode=$mode&editId=$id")
+                        },
+                        onEditGroupExpense = { bId, expId ->
+                            navController.navigate("add_group_expense/$bId?editExpenseId=$expId")
                         }
                 )
             }
 
             composable(
-                    route = "add_group_expense/{budgetId}",
-                    arguments = listOf(navArgument("budgetId") { type = NavType.StringType })
+                    route = "add_group_expense/{budgetId}?editExpenseId={editExpenseId}",
+                    arguments = listOf(
+                        navArgument("budgetId") { type = NavType.StringType },
+                        navArgument("editExpenseId") { type = NavType.StringType; defaultValue = "" }
+                    )
             ) { entry ->
                 val budgetId = entry.arguments?.getString("budgetId").orEmpty()
+                val editExpenseId = entry.arguments?.getString("editExpenseId").orEmpty().ifBlank { null }
                 AddGroupExpenseScreen(
                         budgetId = budgetId,
                         viewModel = budgetViewModel,
+                        editExpenseId = editExpenseId,
                         onBack = { navController.popBackStack() },
                         onOpenBankAccounts = { navController.navigate("bank_accounts") }
+                )
+            }
+
+            composable(
+                    route = "join_trip/{token}",
+                    arguments = listOf(navArgument("token") { type = NavType.StringType })
+            ) { entry ->
+                val token = entry.arguments?.getString("token").orEmpty()
+                JoinTripScreen(
+                        token = token,
+                        viewModel = budgetViewModel,
+                        onBack = { navController.popBackStack() },
+                        onRequireAuth = { navController.navigate("auth") },
+                        onJoined = { joinedBudgetId ->
+                            navController.popBackStack()
+                            navController.navigate("budget_detail/$joinedBudgetId")
+                        }
                 )
             }
 
@@ -372,6 +445,7 @@ fun FinscheNavHost() {
             }
             }
         }
+    }
     }
 
     if (showAddSheet) {

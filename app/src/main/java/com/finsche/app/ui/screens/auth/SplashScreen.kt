@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -41,6 +42,8 @@ import com.finsche.app.core.theme.FinscheNavy
 import com.finsche.app.core.theme.FinscheNavyDeep
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheWhite
+import com.finsche.app.ui.components.glass.LiquidGlassLevel
+import com.finsche.app.ui.components.glass.GlassSurface
 import kotlinx.coroutines.delay
 
 @Composable
@@ -124,11 +127,18 @@ fun SplashScreen(
                 contentScale = ContentScale.Fit
             )
             Spacer(Modifier.height(48.dp))
-            CircularProgressIndicator(
-                color = FinscheTeal,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(30.dp)
-            )
+            GlassSurface(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                level = LiquidGlassLevel.Subtle,
+                tintOverride = Color.White.copy(alpha = 0.10f),
+                elevation = 8.dp
+            ) {
+                CircularProgressIndicator(
+                    color = FinscheTeal,
+                    strokeWidth = 2.6.dp,
+                    modifier = Modifier.padding(12.dp).size(26.dp)
+                )
+            }
         }
     }
 }

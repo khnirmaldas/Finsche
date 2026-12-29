@@ -24,6 +24,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import com.finsche.app.domain.model.BudgetMember
+import com.finsche.app.domain.model.ParticipantRemovalCheck
+import com.finsche.app.ui.components.ConfirmDialog
+import com.finsche.app.ui.components.glass.GlassDialog
+import com.finsche.app.ui.components.glass.GlassTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -107,7 +116,16 @@ fun CreateBudgetScreen(
     var participantBudgetInput by remember { mutableStateOf("") }
     val participants = remember { mutableStateListOf<String>() }
     val participantBudgets = remember { mutableStateMapOf<String, Double>() }
+    var editingExistingMember by remember { mutableStateOf<BudgetMember?>(null) }
+    var removingExistingMember by remember { mutableStateOf<BudgetMember?>(null) }
+    var removalCheck by remember { mutableStateOf<ParticipantRemovalCheck?>(null) }
     var localError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(removingExistingMember, editBudgetId) {
+        val m = removingExistingMember
+        val bId = editBudgetId
+        removalCheck = if (m != null && !bId.isNullOrBlank()) viewModel.checkParticipantRemoval(bId, m.id) else null
+    }
 
     // One-shot hydration when editing an existing budget
     LaunchedEffect(editingDetail.budget, editHydrated) {
@@ -120,7 +138,7 @@ fun CreateBudgetScreen(
         isPersonalMode = existing.isPersonalBudget
         name = existing.name
         description = existing.description
-        allocatedText = fmtAmt(existing.totalAllocated)
+        allocatedText = if (existing.totalAllocated > 0) fmtAmt(existing.totalAllocated) else ""
         myPersonalAllocatedText = if (existing.personalAllocated > 0) fmtAmt(existing.personalAllocated) else ""
         period = existing.period
         repeatBudget = existing.repeatEnabled
@@ -141,7 +159,7 @@ fun CreateBudgetScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .safeDrawingPadding()
     ) {
         FinscheSubTopBar(
@@ -322,7 +340,8 @@ fun CreateBudgetScreen(
                 OutlinedTextField(
                     value = allocatedText,
                     onValueChange = { allocatedText = CurrencyFormatter.sanitizeDecimalInput(it); localError = null },
-                    label = { Text("Overall Group Budget (e.g., ₹36,000) *") },
+                    label = { Text("Overall Group Budget (Optional)") },
+                    supportingText = { Text("Leave blank if the group doesn't have a fixed total cap.") },
                     prefix = { Text("${prefs.currencySymbol} ", fontWeight = FontWeight.Bold) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -333,8 +352,8 @@ fun CreateBudgetScreen(
                 OutlinedTextField(
                     value = myPersonalAllocatedText,
                     onValueChange = { myPersonalAllocatedText = CurrencyFormatter.sanitizeDecimalInput(it); localError = null },
-                    label = { Text("My Personal Budget (e.g., ₹6,000)") },
-                    supportingText = { Text("Tracked independently from the overall group total.") },
+                    label = { Text("My Personal Budget (e.g., ₹6,000) *") },
+                    supportingText = { Text("Required so you can track how much you plan to spend privately.") },
                     prefix = { Text("${prefs.currencySymbol} ", fontWeight = FontWeight.Bold) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -347,11 +366,13 @@ fun CreateBudgetScreen(
                     Column(modifier = Modifier.weight(1f)) { DatePickerField("End Date", endDate) { endDate = it } }
                 }
 
-                // Participants with optional individual planned budgets (manage participants inside Event Detail when editing)
-                if (!isEditMode) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Participants: Create mode queues names; Edit mode manages live DB participants directly
+                // (No individual budget field — each user's personal expenditure stays strictly private to their own account.)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Participants", style = MaterialTheme.typography.labelLarge, color = FinscheAdaptiveColors.heading)
                     Text(
-                        "You are added automatically. Add friends with an optional planned budget.",
+                        if (isEditMode) "Add or delete participants. Each person tracks their own personal expenditure privately."
+                        else "You are added automatically. Add participant names below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = FinscheAdaptiveColors.subText
                     )
@@ -359,48 +380,63 @@ fun CreateBudgetScreen(
                         OutlinedTextField(
                             value = participantInput,
                             onValueChange = { participantInput = it },
-                            placeholder = { Text("Friend name") },
+                            placeholder = { Text("Participant name") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.3f)
-                        )
-                        OutlinedTextField(
-                            value = participantBudgetInput,
-                            onValueChange = { participantBudgetInput = CurrencyFormatter.sanitizeDecimalInput(it) },
-                            placeholder = { Text("Budget") },
-                            prefix = { Text(prefs.currencySymbol) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(
                             onClick = {
                                 val clean = participantInput.trim()
-                                if (clean.isNotEmpty() && participants.none { it.equals(clean, true) }) {
-                                    participants.add(clean)
-                                    participantBudgetInput.toDoubleOrNull()?.let { participantBudgets[clean] = it }
+                                if (clean.isNotEmpty()) {
+                                    if (isEditMode && !editBudgetId.isNullOrBlank()) {
+                                        viewModel.addParticipant(editBudgetId, clean, 0.0)
+                                    } else if (participants.none { it.equals(clean, true) }) {
+                                        participants.add(clean)
+                                    }
                                     participantInput = ""
-                                    participantBudgetInput = ""
                                 }
                             },
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "Add")
+                            Icon(Icons.Rounded.Add, contentDescription = "Add Participant")
                         }
                     }
-                    if (participants.isNotEmpty()) {
+
+                    if (isEditMode) {
+                        editingDetail.members.filter { !it.isRemoved }.forEach { m ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.6.dp, FinscheAdaptiveColors.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (m.isCurrentUser) "${m.displayName} (You)" else m.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = FinscheAdaptiveColors.heading,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!m.isCurrentUser && !m.isOwner) {
+                                        IconButton(onClick = { removingExistingMember = m }) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete ${m.displayName}", tint = FinscheExpense)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (participants.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             participants.forEach { p ->
-                                val pb = participantBudgets[p]
-                                val label = if (pb != null && pb > 0) "$p (${CurrencyFormatter.format(pb, prefs.currencySymbol)})" else p
                                 InputChip(
                                     selected = false,
-                                    onClick = {
-                                        participants.remove(p)
-                                        participantBudgets.remove(p)
-                                    },
-                                    label = { Text(label) },
+                                    onClick = { participants.remove(p) },
+                                    label = { Text(p) },
                                     trailingIcon = {
                                         Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.width(16.dp))
                                     }
@@ -429,13 +465,14 @@ fun CreateBudgetScreen(
                     useTealGradient = isPersonalMode,
                     onClick = {
                         localError = null
-                        val overallAmt = allocatedText.toDoubleOrNull()
+                        val overallAmt = allocatedText.toDoubleOrNull() ?: 0.0
                         val myAmt = myPersonalAllocatedText.toDoubleOrNull() ?: 0.0
                         when {
                             name.isBlank() -> localError = "Enter a budget name"
-                            overallAmt == null || overallAmt <= 0 -> localError = "Enter a valid budget amount"
+                            isPersonalMode && overallAmt <= 0 -> localError = "Enter a valid budget amount"
                             isPersonalMode && selectedCategories.isEmpty() -> localError = "Select at least one category to track"
-                            !isPersonalMode && myAmt > overallAmt -> localError = "Personal budget cannot exceed overall group budget"
+                            !isPersonalMode && myAmt <= 0 -> localError = "Enter your personal budget amount"
+                            !isPersonalMode && overallAmt > 0 && myAmt > overallAmt -> localError = "Personal budget cannot exceed overall group budget"
                             endDate.isBefore(startDate) -> localError = "End date cannot be before start date"
                             isEditMode -> {
                                 val targetId = editBudgetId ?: return@PrimaryGradientButton
@@ -487,5 +524,55 @@ fun CreateBudgetScreen(
                 )
             }
         }
+    }
+
+    editingExistingMember?.let { member ->
+        var nameText by remember(member) { mutableStateOf(member.displayName) }
+        var amtText by remember(member) { mutableStateOf(if (member.plannedBudget > 0) member.plannedBudget.toLong().toString() else "") }
+        GlassDialog(
+            onDismissRequest = { editingExistingMember = null },
+            title = { Text("Edit Participant") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    GlassTextField(value = nameText, onValueChange = { nameText = it }, label = { Text("Name") })
+                    GlassTextField(
+                        value = amtText,
+                        onValueChange = { amtText = CurrencyFormatter.sanitizeDecimalInput(it) },
+                        label = { Text("Planned Budget (${prefs.currencySymbol})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val bId = editBudgetId ?: return@TextButton
+                    if (nameText.isNotBlank()) {
+                        viewModel.updateParticipant(bId, member.id, nameText, amtText.toDoubleOrNull() ?: 0.0)
+                        editingExistingMember = null
+                    }
+                }) { Text("Save", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { editingExistingMember = null }) { Text("Cancel") } }
+        )
+    }
+
+    removingExistingMember?.let { member ->
+        val chk = removalCheck
+        val msg = when {
+            chk == null -> "Checking financial history for ${member.displayName}..."
+            chk.hasHistory -> "${member.displayName} has ${chk.expenseCount} expense(s) in this budget. Removing them preserves financial history while excluding them from new splits."
+            else -> "Are you sure you want to remove ${member.displayName} from this budget?"
+        }
+        ConfirmDialog(
+            title = "Delete ${member.displayName}?",
+            message = msg,
+            confirmText = "Delete",
+            isDestructive = true,
+            onConfirm = {
+                editBudgetId?.let { bId -> viewModel.removeParticipant(bId, member.id, member.displayName) }
+                removingExistingMember = null
+            },
+            onDismiss = { removingExistingMember = null }
+        )
     }
 }

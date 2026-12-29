@@ -65,7 +65,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.finsche.app.core.theme.FinscheDarkTextMuted
+import com.finsche.app.core.theme.FinscheDarkTextPrimary
+import com.finsche.app.core.theme.FinscheDarkTextSecondary
+import com.finsche.app.core.theme.FinscheExpense
+import com.finsche.app.core.theme.FinscheExpenseDark
+import com.finsche.app.core.theme.FinschePurplePrimary
+import com.finsche.app.core.theme.FinschePurpleVibrant
+import com.finsche.app.core.theme.FinscheRoyalIndigo
+import com.finsche.app.core.theme.FinscheTeal
+import com.finsche.app.core.theme.FinscheTealDark
+import com.finsche.app.core.theme.FinscheTextPrimary
+import com.finsche.app.core.theme.FinscheTextSecondary
+import com.finsche.app.core.theme.FinscheWarning
+import com.finsche.app.core.theme.FinscheWarningDark
 import com.finsche.app.core.theme.LocalFinscheDarkTheme
+import com.finsche.app.core.theme.LocalLiquidGlassTokens
 import com.finsche.app.core.util.CurrencyFormatter
 import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.FinscheTransaction
@@ -82,30 +97,32 @@ import java.util.Locale
 
 internal object TxDarkColors {
     val Background: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF0D1424) else Color(0xFFF3F2FC)
+        @Composable get() = Color.Transparent
+    val SheetBackground: Color
+        @Composable get() = LocalLiquidGlassTokens.current.strongFillTop
     val Card: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF172136) else Color(0xFFFFFFFF)
+        @Composable get() = LocalLiquidGlassTokens.current.mediumFillTop
     val Secondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF1D2940) else Color(0xFFECEAF9)
-    val Purple = Color(0xFF813CF0)
-    val PurpleStart = Color(0xFF7135E8)
-    val PurpleEnd = Color(0xFF4F2BC4)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xA6EAF0FB)
+    val Purple = FinschePurpleVibrant
+    val PurpleStart = FinschePurplePrimary
+    val PurpleEnd = FinscheRoyalIndigo
     val OnAccent = Color(0xFFFFFFFF)
     val Green: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF2ED49A) else Color(0xFF059669)
-    val GreenDark = Color(0xFF18B47F)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else FinscheTealDark
+    val GreenDark = FinscheTealDark
     val Coral: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFFF6675) else Color(0xFFDC2626)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheExpenseDark else FinscheExpense
     val Amber: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFF59E0B) else Color(0xFFD97706)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheWarningDark else FinscheWarning
     val Violet: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA78BFA) else Color(0xFF6D28D9)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA997FC) else FinschePurplePrimary
     val TextPrimary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFF5F6FF) else Color(0xFF141432)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextPrimary else FinscheTextPrimary
     val TextSecondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA2ADC2) else Color(0xFF5A647E)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextSecondary else FinscheTextSecondary
     val Border: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF27334C) else Color(0xFFD5D2EC)
+        @Composable get() = LocalLiquidGlassTokens.current.borderSubtle
 }
 
 @Composable
@@ -174,7 +191,7 @@ fun TransactionDetailsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TxDarkColors.Card,
+        containerColor = TxDarkColors.SheetBackground,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -442,7 +459,7 @@ fun LendOweDetailsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TxDarkColors.Card,
+        containerColor = TxDarkColors.SheetBackground,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -581,6 +598,15 @@ fun LendOweDetailsSheet(
                             value = DateUtils.formatShort(item.date),
                             color = TxDarkColors.TextSecondary
                         )
+                        item.dueDate?.let { due ->
+                            MetricColumn(
+                                label = "Due",
+                                value = DateUtils.formatShort(due),
+                                color = if (item.status != LendOweStatus.SETTLED && due.isBefore(java.time.LocalDate.now())) {
+                                    TxDarkColors.Coral
+                                } else TxDarkColors.Violet
+                            )
+                        }
                     }
                 }
             }
@@ -893,7 +919,7 @@ private fun RepaymentAmountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TxDarkColors.Card,
+        containerColor = TxDarkColors.SheetBackground,
         titleContentColor = TxDarkColors.TextPrimary,
         textContentColor = TxDarkColors.TextSecondary,
         title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
@@ -978,7 +1004,7 @@ private fun DeleteImpactConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TxDarkColors.Card,
+        containerColor = TxDarkColors.SheetBackground,
         titleContentColor = TxDarkColors.TextPrimary,
         textContentColor = TxDarkColors.TextSecondary,
         title = { Text(title, fontWeight = FontWeight.Bold) },

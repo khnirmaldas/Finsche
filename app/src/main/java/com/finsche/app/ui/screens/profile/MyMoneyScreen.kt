@@ -58,6 +58,8 @@ import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.ui.components.FinscheCard
 import com.finsche.app.ui.components.FinscheSubTopBar
+import com.finsche.app.ui.components.glass.GlassDialog
+import com.finsche.app.ui.components.glass.GlassTextField
 import com.finsche.app.ui.screens.home.FinanceViewModel
 
 /**
@@ -79,7 +81,7 @@ fun MyMoneyScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(androidx.compose.ui.graphics.Color.Transparent)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -249,7 +251,7 @@ fun MyMoneyScreen(
         var newBalanceText by remember { mutableStateOf(summary.currentBalance.toLong().toString()) }
         var reasonText by remember { mutableStateOf("") }
         var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showAdjustDialog = false },
             title = { Text("Adjust Available Balance") },
             text = {
@@ -259,22 +261,18 @@ fun MyMoneyScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = FinscheAdaptiveColors.subText
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = newBalanceText,
                         onValueChange = { newBalanceText = CurrencyFormatter.sanitizeDecimalInput(it, allowNegative = true); err = null },
                         label = { Text("Actual Current Balance (${prefs.currencySymbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = reasonText,
                         onValueChange = { reasonText = it },
-                        label = { Text("Reason (e.g. Cash count / Bank sync)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        label = { Text("Reason (e.g. Cash count / Bank sync)") }
                     )
-                    err?.let { Text(it, color = FinscheExpense, style = MaterialTheme.typography.bodySmall) }
+                    err?.let { Text(it, color = FinscheAdaptiveColors.expenseText, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = {
@@ -299,7 +297,7 @@ fun MyMoneyScreen(
     if (showOpeningDialog) {
         var openingText by remember { mutableStateOf(summary.openingBalance.toLong().toString()) }
         var err by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
+        GlassDialog(
             onDismissRequest = { showOpeningDialog = false },
             title = { Text("Update Opening Balance") },
             text = {
@@ -309,15 +307,13 @@ fun MyMoneyScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = FinscheAdaptiveColors.subText
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = openingText,
                         onValueChange = { openingText = CurrencyFormatter.sanitizeDecimalInput(it); err = null },
                         label = { Text("Opening Balance (${prefs.currencySymbol})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                     )
-                    err?.let { Text(it, color = FinscheExpense, style = MaterialTheme.typography.bodySmall) }
+                    err?.let { Text(it, color = FinscheAdaptiveColors.expenseText, style = MaterialTheme.typography.bodySmall) }
                 }
             },
             confirmButton = {
