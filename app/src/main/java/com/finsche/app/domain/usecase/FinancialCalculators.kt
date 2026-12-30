@@ -15,10 +15,13 @@ import com.finsche.app.domain.model.LendOweKind
 import com.finsche.app.domain.model.LendOweStatus
 import com.finsche.app.domain.model.MemberBalance
 import com.finsche.app.domain.model.ParticipantLedgerRow
+import com.finsche.app.domain.model.PersonSplitPendingSummary
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.SettlementDirection
 import com.finsche.app.domain.model.SettlementRecord
 import com.finsche.app.domain.model.SettlementSuggestion
+import com.finsche.app.domain.model.SplitExpenseShareItem
+import com.finsche.app.domain.model.SplitInsightsDashboard
 import com.finsche.app.domain.model.SplitMethod
 import com.finsche.app.domain.model.TransactionType
 import java.time.DayOfWeek
@@ -674,16 +677,31 @@ object LendBorrowClassifier {
                 .sortedBy { it.date }
             if (lendBorrowExpenses.isEmpty()) return@forEach
 
+            // Ignore settlements explicitly recorded for split expenses (keeps Split & Lent/Borrowed independent!)
             val budgetSettlements = settlementsByBudget[budgetId].orEmpty()
-                .filter { it.status == "CONFIRMED" }
+                .filter { it.status == "CONFIRMED" && !it.idempotencyKey.startsWith("splitrepay:") }
 
+            // Direct per-expense allocations from txrepay:<groupExpenseId>:... keys
+            val targetedReceive = mutableMapOf<String, Double>()
+            val targetedPay = mutableMapOf<String, Double>()
             val receivePool = mutableMapOf<String, Double>() // fromMemberId -> repaid to user
             val payPool = mutableMapOf<String, Double>()     // toMemberId -> user repaid them
             budgetSettlements.forEach { s ->
+                val targetGeId = if (s.idempotencyKey.startsWith("txrepay:")) {
+                    s.idempotencyKey.split(":").getOrNull(1)?.takeIf { it.isNotBlank() }
+                } else null
                 if (s.toMemberId == currentUserMember.id) {
-                    receivePool[s.fromMemberId] = (receivePool[s.fromMemberId] ?: 0.0) + s.amount
+                    if (targetGeId != null) {
+                        targetedReceive[targetGeId] = (targetedReceive[targetGeId] ?: 0.0) + s.amount
+                    } else {
+                        receivePool[s.fromMemberId] = (receivePool[s.fromMemberId] ?: 0.0) + s.amount
+                    }
                 } else if (s.fromMemberId == currentUserMember.id) {
-                    payPool[s.toMemberId] = (payPool[s.toMemberId] ?: 0.0) + s.amount
+                    if (targetGeId != null) {
+                        targetedPay[targetGeId] = (targetedPay[targetGeId] ?: 0.0) + s.amount
+                    } else {
+                        payPool[s.toMemberId] = (payPool[s.toMemberId] ?: 0.0) + s.amount
+                    }
                 }
             }
 
@@ -699,9 +717,12 @@ object LendBorrowClassifier {
                     )
                     val principal = exp.amount
                     totalMoneyBorrowed += principal
+                    val direct = minOf(targetedPay[exp.id] ?: 0.0, principal)
+                    val remAfterDirect = (principal - direct).coerceAtLeast(0.0)
                     val avail = payPool[payer.id] ?: 0.0
-                    val applied = minOf(avail, principal)
-                    payPool[payer.id] = (avail - applied).coerceAtLeast(0.0)
+                    val pooled = minOf(avail, remAfterDirect)
+                    payPool[payer.id] = (avail - pooled).coerceAtLeast(0.0)
+                    val applied = direct + pooled
                     val out = (principal - applied).coerceAtLeast(0.0)
                     if (out >= 0.01) {
                         totalNeedToPay += out
@@ -761,9 +782,12 @@ object LendBorrowClassifier {
                     )
                     val principal = otherSplit?.owedAmount ?: exp.amount
                     totalMoneyLent += principal
+                    val direct = minOf(targetedReceive[exp.id] ?: 0.0, principal)
+                    val remAfterDirect = (principal - direct).coerceAtLeast(0.0)
                     val avail = receivePool[borrower.id] ?: 0.0
-                    val applied = minOf(avail, principal)
-                    receivePool[borrower.id] = (avail - applied).coerceAtLeast(0.0)
+                    val pooled = minOf(avail, remAfterDirect)
+                    receivePool[borrower.id] = (avail - pooled).coerceAtLeast(0.0)
+                    val applied = direct + pooled
                     val out = (principal - applied).coerceAtLeast(0.0)
                     if (out >= 0.01) {
                         totalWillReceive += out
@@ -820,6 +844,195 @@ object LendBorrowClassifier {
             needToPayTotal = totalNeedToPay,
             needToPayPeopleCount = payablePeople.size,
             items = items.sortedByDescending { it.date }
+        )
+    }
+}
+
+/**
+ * Dedicated Split Expense insights calculator.
+ *
+ * Rules:
+ * - Includes ONLY non-Lend/Borrow shared expenses (`!exp.isLendBorrow && exp.scope == GROUP`)
+ *   where the current user paid and at least one friend owes a share.
+ * - Tracks the user's own share SEPARATELY and NEVER includes it in friends' pending totals.
+ * - Ignores `txrepay:` settlements (personal Lent/Borrowed repayments) so the two domains
+ *   remain 100% independent.
+ * - Applies `splitrepay:<groupExpenseId>:` payments directly to that exact `(groupExpenseId, friend)`
+ *   share, and applies any remaining non-tagged group settlements FIFO per `(budgetId, friend)`.
+ * - Works immediately for all existing split expenses with zero DB migration or duplication.
+ */
+object SplitInsightsCalculator {
+
+    fun calculateDashboard(
+        budgetNames: Map<String, String>,
+        membersByBudget: Map<String, List<BudgetMember>>,
+        expensesByBudget: Map<String, List<GroupExpense>>,
+        settlementsByBudget: Map<String, List<SettlementRecord>>
+    ): SplitInsightsDashboard {
+        val allShareItems = mutableListOf<SplitExpenseShareItem>()
+        val userShareByGeId = mutableMapOf<String, Double>()
+        var totalGross = 0.0
+        var totalUserShare = 0.0
+        var totalFriendsShare = 0.0
+        var totalReceived = 0.0
+        var totalPending = 0.0
+
+        val budgetIds = (membersByBudget.keys + expensesByBudget.keys).distinct()
+        budgetIds.forEach { budgetId ->
+            val members = membersByBudget[budgetId].orEmpty()
+            val memberMap = members.associateBy { it.id }
+            val currentUserMember = members.firstOrNull { it.isCurrentUser } ?: return@forEach
+
+            val allGroupExpenses = expensesByBudget[budgetId].orEmpty()
+                .filter { !it.isLendBorrow && it.scope == ExpenseScope.GROUP }
+                .sortedBy { it.date }
+
+            // Track user's personal share across ALL shared group expenses (even when someone else paid)
+            allGroupExpenses.forEach { exp ->
+                val mySplit = exp.splits.firstOrNull { it.memberId == currentUserMember.id }
+                if (mySplit != null) {
+                    userShareByGeId[exp.id] = mySplit.owedAmount
+                } else if (exp.paidByMemberId == currentUserMember.id && exp.splits.isNotEmpty()) {
+                    userShareByGeId[exp.id] = 0.0
+                }
+            }
+
+            // Friends owe us only on split expenses where WE paid
+            val userPaidSplits = allGroupExpenses.filter { exp ->
+                exp.paidByMemberId == currentUserMember.id &&
+                    exp.splits.any { it.memberId != currentUserMember.id && it.owedAmount >= 0.01 }
+            }
+            if (userPaidSplits.isEmpty()) return@forEach
+
+            // Exclude personal Lent/Borrowed repayments (txrepay:)
+            val budgetSettlements = settlementsByBudget[budgetId].orEmpty()
+                .filter {
+                    it.status == "CONFIRMED" &&
+                        it.toMemberId == currentUserMember.id &&
+                        it.fromMemberId != currentUserMember.id &&
+                        !it.idempotencyKey.startsWith("txrepay:")
+                }
+
+            val targetedByPair = mutableMapOf<Pair<String, String>, Double>() // (geId, friendId) -> paid
+            val pooledByFriend = mutableMapOf<String, Double>()               // friendId -> generic paid
+            budgetSettlements.forEach { s ->
+                val targetGeId = if (s.idempotencyKey.startsWith("splitrepay:")) {
+                    s.idempotencyKey.split(":").getOrNull(1)?.takeIf { it.isNotBlank() }
+                } else null
+                if (targetGeId != null) {
+                    val key = targetGeId to s.fromMemberId
+                    targetedByPair[key] = (targetedByPair[key] ?: 0.0) + s.amount
+                } else {
+                    pooledByFriend[s.fromMemberId] = (pooledByFriend[s.fromMemberId] ?: 0.0) + s.amount
+                }
+            }
+
+            val bName = budgetNames[budgetId].orEmpty().ifBlank { "Split Expenses" }
+            userPaidSplits.forEach { exp ->
+                val myShare = exp.splits.firstOrNull { it.memberId == currentUserMember.id }?.owedAmount ?: 0.0
+                totalGross += exp.amount
+                totalUserShare += myShare
+
+                exp.splits.filter { it.memberId != currentUserMember.id && it.owedAmount >= 0.01 }.forEach { split ->
+                    val friend = memberMap[split.memberId] ?: BudgetMember(
+                        id = split.memberId,
+                        budgetId = budgetId,
+                        displayName = split.memberName.ifBlank { "Friend" }
+                    )
+                    val friendShare = (split.owedAmount * 100.0).roundToLong() / 100.0
+                    val pairKey = exp.id to friend.id
+                    val direct = minOf(targetedByPair[pairKey] ?: 0.0, friendShare)
+                    targetedByPair[pairKey] = ((targetedByPair[pairKey] ?: 0.0) - direct).coerceAtLeast(0.0)
+
+                    val remAfterDirect = (friendShare - direct).coerceAtLeast(0.0)
+                    val poolAvail = pooledByFriend[friend.id] ?: 0.0
+                    val pooled = minOf(poolAvail, remAfterDirect)
+                    pooledByFriend[friend.id] = (poolAvail - pooled).coerceAtLeast(0.0)
+
+                    val received = ((direct + pooled) * 100.0).roundToLong() / 100.0
+                    val remaining = (((friendShare - received).coerceAtLeast(0.0)) * 100.0).roundToLong() / 100.0
+                    val status = when {
+                        remaining < 0.01 -> LendOweStatus.SETTLED
+                        received > 0.01 -> LendOweStatus.PARTIALLY_PAID
+                        else -> LendOweStatus.PENDING
+                    }
+
+                    totalFriendsShare += friendShare
+                    totalReceived += received
+                    totalPending += remaining
+
+                    val relatedRepayments = budgetSettlements.filter { s ->
+                        s.fromMemberId == friend.id && (
+                            s.idempotencyKey.startsWith("splitrepay:${exp.id}:") ||
+                                (!s.idempotencyKey.startsWith("splitrepay:") && !s.idempotencyKey.startsWith("txrepay:"))
+                            )
+                    }
+
+                    allShareItems.add(
+                        SplitExpenseShareItem(
+                            groupExpenseId = exp.id,
+                            budgetId = budgetId,
+                            budgetName = bName,
+                            title = exp.description.ifBlank { exp.categoryName },
+                            categoryName = exp.categoryName,
+                            date = exp.date,
+                            totalExpenseAmount = exp.amount,
+                            userShare = myShare,
+                            personShare = friendShare,
+                            amountReceived = received,
+                            remainingAmount = remaining,
+                            status = status,
+                            currentUserMember = currentUserMember,
+                            friendMember = friend,
+                            repayments = relatedRepayments,
+                            linkedTransactionId = exp.linkedTransactionId
+                        )
+                    )
+                }
+            }
+        }
+
+        // Group person-wise (case-insensitive display name so the same friend across splits merges cleanly)
+        val groupedPeople = allShareItems
+            .groupBy { it.friendMember.displayName.trim().lowercase() }
+            .values
+            .map { list ->
+                val displayName = list.first().friendMember.displayName.trim().ifBlank { "Friend" }
+                val sumShare = list.sumOf { it.personShare }
+                val sumRec = list.sumOf { it.amountReceived }
+                val sumPend = list.sumOf { it.remainingAmount }
+                val pendCount = list.count { it.remainingAmount >= 0.01 }
+                val status = when {
+                    sumPend < 0.01 -> LendOweStatus.SETTLED
+                    sumRec > 0.01 -> LendOweStatus.PARTIALLY_PAID
+                    else -> LendOweStatus.PENDING
+                }
+                PersonSplitPendingSummary(
+                    personName = displayName,
+                    totalShare = (sumShare * 100.0).roundToLong() / 100.0,
+                    totalReceived = (sumRec * 100.0).roundToLong() / 100.0,
+                    totalPending = (sumPend * 100.0).roundToLong() / 100.0,
+                    pendingExpenseCount = pendCount,
+                    status = status,
+                    expenses = list.sortedWith(compareByDescending<SplitExpenseShareItem> { it.remainingAmount >= 0.01 }.thenByDescending { it.date })
+                )
+            }
+            .sortedWith(compareByDescending<PersonSplitPendingSummary> { it.totalPending }.thenBy { it.personName.lowercase() })
+
+        val pendingPeople = groupedPeople.count { it.totalPending >= 0.01 }
+        val pendingExpenses = allShareItems.filter { it.remainingAmount >= 0.01 }.map { it.groupExpenseId }.distinct().size
+
+        return SplitInsightsDashboard(
+            totalGrossExpense = (totalGross * 100.0).roundToLong() / 100.0,
+            totalUserShare = (totalUserShare * 100.0).roundToLong() / 100.0,
+            totalFriendsShare = (totalFriendsShare * 100.0).roundToLong() / 100.0,
+            totalReceived = (totalReceived * 100.0).roundToLong() / 100.0,
+            totalPending = (totalPending * 100.0).roundToLong() / 100.0,
+            pendingPeopleCount = pendingPeople,
+            pendingExpensesCount = pendingExpenses,
+            people = groupedPeople,
+            items = allShareItems.sortedByDescending { it.date },
+            userShareByGroupExpenseId = userShareByGeId
         )
     }
 }

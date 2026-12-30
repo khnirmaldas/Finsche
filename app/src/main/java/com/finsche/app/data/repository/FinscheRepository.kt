@@ -54,6 +54,7 @@ import com.finsche.app.domain.model.LendOweStatus
 import com.finsche.app.domain.model.ParticipantLedgerRow
 import com.finsche.app.domain.model.ParticipantRemovalCheck
 import com.finsche.app.domain.model.PersonDebtSummary
+import com.finsche.app.domain.model.PersonSplitPendingSummary
 import com.finsche.app.domain.model.TripInvitePreview
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.RecurringStatus
@@ -61,6 +62,8 @@ import com.finsche.app.domain.model.RecurringTransaction
 import com.finsche.app.domain.model.SavingRecord
 import com.finsche.app.domain.model.SettlementDirection
 import com.finsche.app.domain.model.SettlementRecord
+import com.finsche.app.domain.model.SplitExpenseShareItem
+import com.finsche.app.domain.model.SplitInsightsDashboard
 import com.finsche.app.domain.model.SplitMethod
 import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.domain.model.UnifiedWalletSummary
@@ -70,6 +73,7 @@ import com.finsche.app.domain.usecase.GroupBalanceCalculator
 import com.finsche.app.domain.usecase.LendBorrowClassifier
 import com.finsche.app.domain.usecase.RecurrenceCalculator
 import com.finsche.app.domain.usecase.SplitCalculator
+import com.finsche.app.domain.usecase.SplitInsightsCalculator
 import java.time.YearMonth
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
@@ -1742,7 +1746,8 @@ class FinscheRepository @Inject constructor(
         direction: SettlementDirection,
         bankAccountId: String,
         notes: String = "",
-        idempotencyKey: String
+        idempotencyKey: String,
+        paymentDate: LocalDate = LocalDate.now()
     ): Result<String> = runCatching {
         require(userId.isNotBlank()) { "Please sign in to confirm a settlement" }
         require(amount > 0) { "Settlement amount must be greater than zero" }
@@ -1778,7 +1783,7 @@ class FinscheRepository @Inject constructor(
                     amount = amount,
                     counterparty = if (direction == SettlementDirection.RECEIVE) fromMember.displayName else toMember.displayName,
                     notes = notes.ifBlank { "Group settlement" },
-                    txDate = DateUtils.toIso(LocalDate.now()),
+                    txDate = DateUtils.toIso(paymentDate),
                     budgetId = budgetId,
                     settlementId = settlementId
                 )
@@ -1796,7 +1801,7 @@ class FinscheRepository @Inject constructor(
                     direction = direction.name,
                     bankAccountId = bankAccountId,
                     linkedTransactionId = txId,
-                    settlementDate = DateUtils.toIso(LocalDate.now()),
+                    settlementDate = DateUtils.toIso(paymentDate),
                     notes = notes.trim(),
                     status = "CONFIRMED",
                     idempotencyKey = idempotencyKey
@@ -2096,7 +2101,8 @@ class FinscheRepository @Inject constructor(
         participant: BudgetMember,
         repaymentAmount: Double,
         maxAllowed: Double,
-        notes: String = ""
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now()
     ): Result<String> {
         if (repaymentAmount <= 0.0) {
             return Result.failure(IllegalArgumentException("Repayment amount must be greater than zero"))
@@ -2118,8 +2124,117 @@ class FinscheRepository @Inject constructor(
             direction = direction,
             bankAccountId = walletId,
             notes = notes.ifBlank { "Repayment · ${item.title}" },
-            idempotencyKey = key
+            idempotencyKey = key,
+            paymentDate = paymentDate
         )
+    }
+
+    /**
+     * Builds the dedicated Split Insights dashboard across ALL non-Lend/Borrow shared expenses
+     * where the current user paid and friends owe shares. Completely independent from Lent/Borrowed.
+     */
+    fun observeSplitInsightsDashboard(userId: String): Flow<SplitInsightsDashboard> =
+        combine(
+            budgetDao.observeAllBudgetsIncludingArchived(userId),
+            budgetMemberDao.observeAllMembers(),
+            groupExpenseDao.observeAllExpenses(),
+            expenseSplitDao.observeAllSplits(),
+            settlementDao.observeAll()
+        ) { budgets, allMembers, allExpenses, allSplits, allSettlements ->
+            val budgetIds = budgets.map { it.id }.toSet()
+            val budgetNames = budgets.associate { it.id to it.name }
+            val splitsByExpense = allSplits.groupBy { it.groupExpenseId }
+            val membersByBudget = allMembers
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) -> list.map { it.toDomain() } }
+            val expensesByBudget = allExpenses
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) ->
+                    list.map { exp -> exp.toDomain(splitsByExpense[exp.id].orEmpty().map { it.toDomain() }) }
+                }
+            val settlementsByBudget = allSettlements
+                .filter { it.budgetId in budgetIds }
+                .groupBy { it.budgetId }
+                .mapValues { (_, list) -> list.map { it.toDomain() } }
+
+            SplitInsightsCalculator.calculateDashboard(
+                budgetNames = budgetNames,
+                membersByBudget = membersByBudget,
+                expensesByBudget = expensesByBudget,
+                settlementsByBudget = settlementsByBudget
+            )
+        }
+
+    /**
+     * Records a full or partial payment received from a friend against one specific split expense.
+     * Tagged with `splitrepay:<groupExpenseId>:` so it never interferes with Lent/Borrowed balances.
+     */
+    suspend fun recordSplitExpensePayment(
+        userId: String,
+        ownerName: String,
+        item: SplitExpenseShareItem,
+        repaymentAmount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now()
+    ): Result<String> {
+        if (repaymentAmount <= 0.0) {
+            return Result.failure(IllegalArgumentException("Payment amount must be greater than zero"))
+        }
+        if (repaymentAmount > item.remainingAmount + 0.01) {
+            return Result.failure(IllegalArgumentException("Cannot exceed remaining amount (₹${"%.2f".format(item.remainingAmount)})"))
+        }
+        val walletId = ensureUnifiedWalletId(userId, ownerName)
+        val key = "splitrepay:${item.groupExpenseId}:${item.friendMember.id}:${item.currentUserMember.id}:${(repaymentAmount * 100).toLong()}:${UUID.randomUUID()}"
+        return confirmSettlement(
+            userId = userId,
+            budgetId = item.budgetId,
+            fromMember = item.friendMember,
+            toMember = item.currentUserMember,
+            amount = repaymentAmount,
+            direction = SettlementDirection.RECEIVE,
+            bankAccountId = walletId,
+            notes = notes.ifBlank { "Split payment · ${item.title}" },
+            idempotencyKey = key,
+            paymentDate = paymentDate
+        )
+    }
+
+    /**
+     * Records a full or partial payment from a friend across their pending split expenses (oldest first).
+     */
+    suspend fun recordPersonSplitPayment(
+        userId: String,
+        ownerName: String,
+        person: PersonSplitPendingSummary,
+        repaymentAmount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now()
+    ): Result<Unit> = runCatching {
+        if (repaymentAmount <= 0.0) {
+            throw IllegalArgumentException("Payment amount must be greater than zero")
+        }
+        if (repaymentAmount > person.totalPending + 0.01) {
+            throw IllegalArgumentException("Cannot exceed total pending amount (₹${"%.2f".format(person.totalPending)})")
+        }
+        var remainingToApply = repaymentAmount
+        val pendingItems = person.expenses
+            .filter { it.remainingAmount >= 0.01 }
+            .sortedBy { it.date }
+        for (item in pendingItems) {
+            if (remainingToApply < 0.01) break
+            val applied = minOf(remainingToApply, item.remainingAmount)
+            recordSplitExpensePayment(
+                userId = userId,
+                ownerName = ownerName,
+                item = item,
+                repaymentAmount = applied,
+                notes = notes.ifBlank { "Split payment · ${person.personName}" },
+                paymentDate = paymentDate
+            ).getOrThrow()
+            remainingToApply -= applied
+        }
     }
 
     fun observePersonDebts(userId: String): Flow<List<PersonDebtSummary>> =

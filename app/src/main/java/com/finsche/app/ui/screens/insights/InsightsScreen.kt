@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FlightTakeoff
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Savings
@@ -78,6 +79,7 @@ private sealed interface InsightsDestination {
     data object Income : InsightsDestination
     data object Savings : InsightsDestination
     data object LendOwe : InsightsDestination
+    data object SplitPayments : InsightsDestination
     data object PersonalBudgets : InsightsDestination
     data class PersonDetail(val personName: String) : InsightsDestination
     data class EventReport(val budgetId: String) : InsightsDestination
@@ -143,8 +145,34 @@ fun InsightsScreen(
             is InsightsDestination.LendOwe -> LendOweInsightsView(
                 state = state,
                 currencySymbol = prefs.currencySymbol,
+                viewModel = viewModel,
                 onBack = ::pop,
                 onSelectPerson = { agg -> push(InsightsDestination.PersonDetail(agg.personName)) }
+            )
+            is InsightsDestination.SplitPayments -> SplitPaymentsInsightsView(
+                splitDashboard = state.splitDashboard,
+                currencySymbol = prefs.currencySymbol,
+                onBack = ::pop,
+                onRecordExpensePayment = { item, amount, date, note, onDone, onError ->
+                    viewModel.recordSplitExpensePayment(
+                        item = item,
+                        amount = amount,
+                        notes = note,
+                        paymentDate = date,
+                        onDone = onDone,
+                        onFailure = onError
+                    )
+                },
+                onRecordPersonPayment = { person, amount, date, note, onDone, onError ->
+                    viewModel.recordPersonSplitPayment(
+                        person = person,
+                        amount = amount,
+                        notes = note,
+                        paymentDate = date,
+                        onDone = onDone,
+                        onFailure = onError
+                    )
+                }
             )
             is InsightsDestination.PersonDetail -> {
                 val liveAgg = state.personAggregates.firstOrNull { it.personName.equals(dest.personName, true) }
@@ -198,6 +226,7 @@ fun InsightsScreen(
                 onTapIncome = { push(InsightsDestination.Income) },
                 onTapSavings = { push(InsightsDestination.Savings) },
                 onTapLendOwe = { push(InsightsDestination.LendOwe) },
+                onTapSplitPayments = { push(InsightsDestination.SplitPayments) },
                 onTapPersonalBudgets = { push(InsightsDestination.PersonalBudgets) },
                 onTapEvent = { id -> push(InsightsDestination.EventReport(id)) }
             )
@@ -218,6 +247,7 @@ private fun InsightsHomeDashboard(
     onTapIncome: () -> Unit,
     onTapSavings: () -> Unit,
     onTapLendOwe: () -> Unit,
+    onTapSplitPayments: () -> Unit,
     onTapPersonalBudgets: () -> Unit,
     onTapEvent: (String) -> Unit
 ) {
@@ -283,9 +313,87 @@ private fun InsightsHomeDashboard(
                     OverviewTapCard("Savings", CurrencyFormatter.format(state.totalSavingsPeriod, currencySymbol), FinscheBlue, Icons.Rounded.Savings, onTapSavings, Modifier.weight(1f))
                     OverviewTapCard("Net Cash Flow", CurrencyFormatter.format(state.netCashFlow, currencySymbol, showSign = true), if (state.netCashFlow >= 0) FinscheTealDark else FinscheExpense, Icons.Rounded.AccountBalanceWallet, onTapExpenses, Modifier.weight(1f))
                 }
+                // Two separate equal-dimension cards: Card 1 = Lent / Borrowed | Card 2 = Split Amounts
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OverviewTapCard("Total Lent", CurrencyFormatter.format(state.lendOweDashboard.willReceiveTotal, currencySymbol), FinscheTealDark, Icons.Rounded.SwapHoriz, onTapLendOwe, Modifier.weight(1f))
-                    OverviewTapCard("Total Borrowed", CurrencyFormatter.format(state.lendOweDashboard.needToPayTotal, currencySymbol), FinscheExpense, Icons.Rounded.SwapHoriz, onTapLendOwe, Modifier.weight(1f))
+                    FinscheCard(
+                        modifier = Modifier.weight(1f).height(118.dp),
+                        onClick = onTapLendOwe,
+                        contentPadding = PaddingValues(13.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = FinschePurplePrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(16.dp))
+                            }
+                            Text("Lent / Borrowed", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = FinscheAdaptiveColors.subText, maxLines = 1)
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "Lent: ${CurrencyFormatter.format(state.lendOweDashboard.willReceiveTotal, currencySymbol)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FinscheTealDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "Borrowed: ${CurrencyFormatter.format(state.lendOweDashboard.needToPayTotal, currencySymbol)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = FinscheExpense,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    FinscheCard(
+                        modifier = Modifier.weight(1f).height(118.dp),
+                        onClick = onTapSplitPayments,
+                        contentPadding = PaddingValues(13.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.Groups, contentDescription = null, tint = FinscheBlue, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(16.dp))
+                            }
+                            Text("Split Amounts", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = FinscheAdaptiveColors.subText, maxLines = 1)
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    CurrencyFormatter.format(state.splitDashboard.totalPending, currencySymbol),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (state.splitDashboard.hasPending) FinschePurplePrimary else FinscheTealDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    if (state.splitDashboard.hasPending) {
+                                        "${state.splitDashboard.pendingPeopleCount} ${if (state.splitDashboard.pendingPeopleCount == 1) "friend" else "friends"} pending"
+                                    } else {
+                                        "All splits settled"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = FinscheAdaptiveColors.mutedText,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

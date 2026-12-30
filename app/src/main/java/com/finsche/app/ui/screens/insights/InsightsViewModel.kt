@@ -16,6 +16,9 @@ import com.finsche.app.domain.model.LendOweDashboard
 import com.finsche.app.domain.model.LendOweItem
 import com.finsche.app.domain.model.LendOweKind
 import com.finsche.app.domain.model.LendOweStatus
+import com.finsche.app.domain.model.PersonSplitPendingSummary
+import com.finsche.app.domain.model.SplitExpenseShareItem
+import com.finsche.app.domain.model.SplitInsightsDashboard
 import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.domain.model.TrendPoint
 import com.finsche.app.domain.usecase.BudgetCalculator
@@ -90,6 +93,7 @@ data class ComprehensiveInsightsState(
     val incomeTransactions: List<FinscheTransaction> = emptyList(),
     val savingsTransactions: List<FinscheTransaction> = emptyList(),
     val lendOweDashboard: LendOweDashboard = LendOweDashboard(),
+    val splitDashboard: SplitInsightsDashboard = SplitInsightsDashboard(),
     val totalOriginalLent: Double = 0.0,
     val totalRepaidToMe: Double = 0.0,
     val totalOriginalBorrowed: Double = 0.0,
@@ -141,6 +145,10 @@ class InsightsViewModel @Inject constructor(
         if (uid.isBlank()) flowOf(LendOweDashboard()) else repository.observeLendOweDashboard(uid)
     }
 
+    private val splitDashboardFlow = userIdFlow.flatMapLatest { uid ->
+        if (uid.isBlank()) flowOf(SplitInsightsDashboard()) else repository.observeSplitInsightsDashboard(uid)
+    }
+
     private val allBudgetsFlow = combine(userIdFlow, _dateRange, _customStart, _customEnd) { uid, range, cs, ce ->
         listOf(uid, range, cs, ce)
     }.flatMapLatest { args ->
@@ -166,10 +174,12 @@ class InsightsViewModel @Inject constructor(
     val state: StateFlow<ComprehensiveInsightsState> = combine(
         transactionsFlow,
         allBudgetsFlow,
-        lendOweFlow,
+        combine(lendOweFlow, splitDashboardFlow) { l, s -> l to s },
         _dateRange,
         combine(_customStart, _customEnd) { s, e -> s to e }
-    ) { txs, budgets, lendOwe, range, customPair ->
+    ) { txs, budgets, lendAndSplit, range, customPair ->
+        val lendOwe = lendAndSplit.first
+        val splitDash = lendAndSplit.second
         val today = LocalDate.now()
         val (startDate, endDate, prevStart, prevEnd) = when (range) {
             InsightsDateRange.THIS_MONTH -> {
@@ -199,7 +209,10 @@ class InsightsViewModel @Inject constructor(
         }
 
         // Map user's personal share per shared expense so personal analytics never double-count!
-        val userShareByGeId = lendOwe.items.associate { it.groupExpenseId to it.userShare }
+        val userShareByGeId = buildMap<String, Double> {
+            putAll(splitDash.userShareByGroupExpenseId)
+            lendOwe.items.forEach { put(it.groupExpenseId, it.userShare) }
+        }
 
         fun effectiveExpenseAmount(tx: FinscheTransaction): Double {
             if (tx.categoryName.equals("Lent", ignoreCase = true) || tx.categoryName.equals("Borrowed", ignoreCase = true)) {
@@ -356,6 +369,9 @@ class InsightsViewModel @Inject constructor(
         if (lendOwe.willReceiveTotal >= 1.0) {
             observations.add(FinancialObservation("Outstanding receivables", "You have ₹${"%.0f".format(lendOwe.willReceiveTotal)} to receive from ${lendOwe.willReceivePeopleCount} ${if (lendOwe.willReceivePeopleCount == 1) "person" else "people"}.", true))
         }
+        if (splitDash.totalPending >= 1.0) {
+            observations.add(FinancialObservation("Pending split payments", "Friends owe you ₹${"%.0f".format(splitDash.totalPending)} across ${splitDash.pendingExpensesCount} split ${if (splitDash.pendingExpensesCount == 1) "expense" else "expenses"}.", true))
+        }
 
         ComprehensiveInsightsState(
             startDate = startDate,
@@ -381,6 +397,7 @@ class InsightsViewModel @Inject constructor(
             incomeTransactions = curIncomeTxs,
             savingsTransactions = curSavingsTxs,
             lendOweDashboard = lendOwe,
+            splitDashboard = splitDash,
             totalOriginalLent = totalOrigLent,
             totalRepaidToMe = totalRepaidToMe,
             totalOriginalBorrowed = totalOrigBorrowed,
@@ -394,7 +411,7 @@ class InsightsViewModel @Inject constructor(
             eventBudgets = eventBudgets,
             totalTravelAndEventSpending = totalEventSpending,
             observations = observations,
-            hasData = currentTxs.isNotEmpty() || lendOwe.items.isNotEmpty() || budgets.isNotEmpty()
+            hasData = currentTxs.isNotEmpty() || lendOwe.items.isNotEmpty() || splitDash.hasAnySplits || budgets.isNotEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ComprehensiveInsightsState())
 
@@ -422,6 +439,7 @@ class InsightsViewModel @Inject constructor(
         amount: Double,
         maxAllowed: Double,
         notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
         onDone: () -> Unit = {},
         onFailure: (String) -> Unit = {}
     ) {
@@ -434,12 +452,69 @@ class InsightsViewModel @Inject constructor(
                 participant = participant,
                 repaymentAmount = amount,
                 maxAllowed = maxAllowed,
-                notes = notes
+                notes = notes,
+                paymentDate = paymentDate
             ).onSuccess {
                 _message.value = "Settlement recorded"
                 onDone()
             }.onFailure {
                 val msg = it.message ?: "Could not record settlement"
+                _error.value = msg
+                onFailure(msg)
+            }
+        }
+    }
+
+    fun recordSplitExpensePayment(
+        item: SplitExpenseShareItem,
+        amount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
+        onDone: () -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val prefs = userPreferences.preferences.first()
+            repository.recordSplitExpensePayment(
+                userId = prefs.currentUserId,
+                ownerName = prefs.currentUserName,
+                item = item,
+                repaymentAmount = amount,
+                notes = notes,
+                paymentDate = paymentDate
+            ).onSuccess {
+                _message.value = "Split payment recorded"
+                onDone()
+            }.onFailure {
+                val msg = it.message ?: "Could not record payment"
+                _error.value = msg
+                onFailure(msg)
+            }
+        }
+    }
+
+    fun recordPersonSplitPayment(
+        person: PersonSplitPendingSummary,
+        amount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
+        onDone: () -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val prefs = userPreferences.preferences.first()
+            repository.recordPersonSplitPayment(
+                userId = prefs.currentUserId,
+                ownerName = prefs.currentUserName,
+                person = person,
+                repaymentAmount = amount,
+                notes = notes,
+                paymentDate = paymentDate
+            ).onSuccess {
+                _message.value = "Split payment recorded"
+                onDone()
+            }.onFailure {
+                val msg = it.message ?: "Could not record payment"
                 _error.value = msg
                 onFailure(msg)
             }

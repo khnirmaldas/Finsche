@@ -22,6 +22,7 @@ import com.finsche.app.domain.usecase.LendBorrowClassifier
 import com.finsche.app.domain.usecase.RecurrenceCalculator
 import com.finsche.app.domain.usecase.SmartCustomSplitCalculator
 import com.finsche.app.domain.usecase.SplitCalculator
+import com.finsche.app.domain.usecase.SplitInsightsCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -562,5 +563,173 @@ class FinancialCalculatorsTest {
         assertEquals(1600.0, mySettlements.sumOf { it.amount }, 0.001)
         assertEquals(1000.0, mySettlements.first { it.fromMember.id == anu.id }.amount, 0.001)
         assertEquals(600.0, mySettlements.first { it.fromMember.id == rahul.id }.amount, 0.001)
+    }
+
+    @Test
+    fun splitInsights_promptExample_excludesUserShareAndCountsOnlyUnpaidFriends() {
+        val me = BudgetMember("m_me", "split_b", displayName = "Me", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "split_b", displayName = "Rahul")
+        val arjun = BudgetMember("m_arjun", "split_b", displayName = "Arjun")
+        val nikhil = BudgetMember("m_nikhil", "split_b", displayName = "Nikhil")
+        val members = listOf(me, rahul, arjun, nikhil)
+
+        val splits = SplitCalculator.calculateSplits(
+            "ge_6000", 6000.0, me.id, SplitMethod.EQUAL_SELECTED, members
+        ).getOrThrow()
+        val exp = GroupExpense(
+            id = "ge_6000", budgetId = "split_b", paidByMemberId = me.id, paidByName = "Me",
+            categoryName = "Travel", description = "Hotel & Trip", amount = 6000.0,
+            date = LocalDate.of(2026, 12, 25), splitMethod = SplitMethod.EQUAL_SELECTED,
+            splits = splits, isLendBorrow = false
+        )
+        // Nikhil paid his ₹1,500 share; Rahul & Arjun remain Pending
+        val nikhilPaid = SettlementRecord(
+            id = "s_nik", budgetId = "split_b",
+            fromMemberId = nikhil.id, fromMemberName = "Nikhil",
+            toMemberId = me.id, toMemberName = "Me",
+            amount = 1500.0, direction = SettlementDirection.RECEIVE,
+            bankAccountId = "w1", date = LocalDate.of(2026, 12, 26),
+            idempotencyKey = "splitrepay:ge_6000:${nikhil.id}:${me.id}:150000:u1"
+        )
+
+        val dash = SplitInsightsCalculator.calculateDashboard(
+            budgetNames = mapOf("split_b" to "Split Expenses"),
+            membersByBudget = mapOf("split_b" to members),
+            expensesByBudget = mapOf("split_b" to listOf(exp)),
+            settlementsByBudget = mapOf("split_b" to listOf(nikhilPaid))
+        )
+
+        assertEquals(6000.0, dash.totalGrossExpense, 0.001)
+        assertEquals(1500.0, dash.totalUserShare, 0.001)
+        assertEquals(4500.0, dash.totalFriendsShare, 0.001)
+        assertEquals(1500.0, dash.totalReceived, 0.001)
+        assertEquals(3000.0, dash.totalPending, 0.001)
+        assertEquals(2, dash.pendingPeopleCount)
+        assertEquals(1, dash.pendingExpensesCount)
+        assertEquals(1500.0, dash.userShareByGroupExpenseId["ge_6000"]!!, 0.001)
+
+        // Never appears in Lend / Borrowed!
+        val lendDash = LendBorrowClassifier.calculateDashboard(
+            membersByBudget = mapOf("split_b" to members),
+            expensesByBudget = mapOf("split_b" to listOf(exp)),
+            settlementsByBudget = mapOf("split_b" to listOf(nikhilPaid))
+        )
+        assertTrue(lendDash.items.isEmpty())
+    }
+
+    @Test
+    fun splitInsights_personWiseGrouping_partialAndFullPaymentUpdateCorrectly() {
+        val me = BudgetMember("m_me", "b1", displayName = "Me", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "b1", displayName = "Rahul")
+        val arjun = BudgetMember("m_arjun", "b1", displayName = "Arjun")
+        val members = listOf(me, rahul, arjun)
+        val d = LocalDate.of(2026, 12, 20)
+
+        val hotel = GroupExpense(
+            "e_hotel", "b1", me.id, "Me", "Stay", "Hotel booking", 4500.0, d,
+            SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e_hotel", 4500.0, me.id, SplitMethod.EQUAL_SELECTED, members).getOrThrow()
+        )
+        val dinner = GroupExpense(
+            "e_dinner", "b1", me.id, "Me", "Food", "Dinner", 1350.0, d.plusDays(1),
+            SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e_dinner", 1350.0, me.id, SplitMethod.EQUAL_SELECTED, members).getOrThrow()
+        )
+        val travel = GroupExpense(
+            "e_travel", "b1", me.id, "Me", "Travel", "Travel expenses", 1200.0, d.plusDays(2),
+            SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("e_travel", 1200.0, me.id, SplitMethod.EQUAL_SELECTED, listOf(me, rahul)).getOrThrow()
+        )
+
+        val partialHotel = SettlementRecord(
+            "s1", "b1", rahul.id, "Rahul", me.id, "Me", 550.0,
+            SettlementDirection.RECEIVE, "w1", d.plusDays(3),
+            idempotencyKey = "splitrepay:e_hotel:${rahul.id}:${me.id}:55000:u1"
+        )
+        val dash1 = SplitInsightsCalculator.calculateDashboard(
+            mapOf("b1" to "Goa Trip"),
+            mapOf("b1" to members),
+            mapOf("b1" to listOf(hotel, dinner, travel)),
+            mapOf("b1" to listOf(partialHotel))
+        )
+        val rahul1 = dash1.people.first { it.personName == "Rahul" }
+        val arjun1 = dash1.people.first { it.personName == "Arjun" }
+        assertEquals(2550.0, rahul1.totalShare, 0.001)
+        assertEquals(550.0, rahul1.totalReceived, 0.001)
+        assertEquals(2000.0, rahul1.totalPending, 0.001)
+        assertEquals(3, rahul1.pendingExpenseCount)
+        assertEquals(1950.0, arjun1.totalPending, 0.001)
+        assertEquals(2, arjun1.pendingExpenseCount)
+
+        // Complete Hotel payment for Rahul -> Hotel settled, pending count drops to 2!
+        val fullHotelRest = SettlementRecord(
+            "s2", "b1", rahul.id, "Rahul", me.id, "Me", 950.0,
+            SettlementDirection.RECEIVE, "w1", d.plusDays(4),
+            idempotencyKey = "splitrepay:e_hotel:${rahul.id}:${me.id}:95000:u2"
+        )
+        val dash2 = SplitInsightsCalculator.calculateDashboard(
+            mapOf("b1" to "Goa Trip"),
+            mapOf("b1" to members),
+            mapOf("b1" to listOf(hotel, dinner, travel)),
+            mapOf("b1" to listOf(partialHotel, fullHotelRest))
+        )
+        val rahul2 = dash2.people.first { it.personName == "Rahul" }
+        assertEquals(1050.0, rahul2.totalPending, 0.001)
+        assertEquals(2, rahul2.pendingExpenseCount)
+        assertEquals(LendOweStatus.SETTLED, rahul2.expenses.first { it.groupExpenseId == "e_hotel" }.status)
+    }
+
+    @Test
+    fun splitAndLendBorrow_stayCompletelyIsolatedInSameBudget() {
+        val me = BudgetMember("m_me", "split_b", displayName = "Me", isCurrentUser = true)
+        val rahul = BudgetMember("m_rahul", "split_b", displayName = "Rahul")
+        val members = listOf(me, rahul)
+        val d = LocalDate.of(2026, 12, 20)
+
+        // Personal loan ₹5,000 (isLendBorrow = true)
+        val loan = GroupExpense(
+            "ge_loan", "split_b", me.id, "Me", "Lent", "Lent to Rahul", 5000.0, d,
+            SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("ge_loan", 5000.0, me.id, SplitMethod.EQUAL_SELECTED, listOf(rahul)).getOrThrow(),
+            isLendBorrow = true
+        )
+        // Split dinner ₹3,000 (isLendBorrow = false -> Rahul owes ₹1,500)
+        val split = GroupExpense(
+            "ge_split", "split_b", me.id, "Me", "Food", "Dinner", 3000.0, d,
+            SplitMethod.EQUAL_SELECTED,
+            SplitCalculator.calculateSplits("ge_split", 3000.0, me.id, SplitMethod.EQUAL_SELECTED, members).getOrThrow(),
+            isLendBorrow = false
+        )
+        val splitRepay = SettlementRecord(
+            "s_split", "split_b", rahul.id, "Rahul", me.id, "Me", 1500.0,
+            SettlementDirection.RECEIVE, "w1", d.plusDays(1),
+            idempotencyKey = "splitrepay:ge_split:${rahul.id}:${me.id}:150000:u1"
+        )
+        val loanRepay = SettlementRecord(
+            "s_loan", "split_b", rahul.id, "Rahul", me.id, "Me", 2000.0,
+            SettlementDirection.RECEIVE, "w1", d.plusDays(2),
+            idempotencyKey = "txrepay:ge_loan:${rahul.id}:${me.id}:200000:u2"
+        )
+
+        val splitDash = SplitInsightsCalculator.calculateDashboard(
+            mapOf("split_b" to "Split Expenses"),
+            mapOf("split_b" to members),
+            mapOf("split_b" to listOf(loan, split)),
+            mapOf("split_b" to listOf(splitRepay, loanRepay))
+        )
+        val lendDash = LendBorrowClassifier.calculateDashboard(
+            mapOf("split_b" to members),
+            mapOf("split_b" to listOf(loan, split)),
+            mapOf("split_b" to listOf(splitRepay, loanRepay))
+        )
+
+        // Split settled completely (₹1,500 received, ₹0 pending)
+        assertEquals(1500.0, splitDash.totalFriendsShare, 0.001)
+        assertEquals(1500.0, splitDash.totalReceived, 0.001)
+        assertEquals(0.0, splitDash.totalPending, 0.001)
+
+        // Loan reduced ONLY by txrepay (₹5,000 - ₹2,000 = ₹3,000 pending)
+        assertEquals(5000.0, lendDash.totalMoneyLent, 0.001)
+        assertEquals(3000.0, lendDash.willReceiveTotal, 0.001)
     }
 }

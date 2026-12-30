@@ -335,7 +335,8 @@ data class SettlementRecord(
     val bankAccountId: String?,
     val date: LocalDate,
     val notes: String = "",
-    val status: String = "CONFIRMED"
+    val status: String = "CONFIRMED",
+    val idempotencyKey: String = ""
 )
 
 data class RecurringTransaction(
@@ -456,6 +457,53 @@ data class LendOweDashboard(
     val needToPayPeopleCount: Int = 0,
     val items: List<LendOweItem> = emptyList()
 )
+
+data class SplitExpenseShareItem(
+    val groupExpenseId: String,
+    val budgetId: String,
+    val budgetName: String,
+    val title: String,
+    val categoryName: String,
+    val date: LocalDate,
+    val totalExpenseAmount: Double,
+    val userShare: Double,
+    val personShare: Double,
+    val amountReceived: Double,
+    val remainingAmount: Double,
+    val status: LendOweStatus,
+    val currentUserMember: BudgetMember,
+    val friendMember: BudgetMember,
+    val repayments: List<SettlementRecord> = emptyList(),
+    val linkedTransactionId: String? = null
+)
+
+data class PersonSplitPendingSummary(
+    val personName: String,
+    val totalShare: Double,
+    val totalReceived: Double,
+    val totalPending: Double,
+    val pendingExpenseCount: Int,
+    val status: LendOweStatus,
+    val expenses: List<SplitExpenseShareItem>
+)
+
+data class SplitInsightsDashboard(
+    val totalGrossExpense: Double = 0.0,
+    val totalUserShare: Double = 0.0,
+    val totalFriendsShare: Double = 0.0,
+    val totalReceived: Double = 0.0,
+    val totalPending: Double = 0.0,
+    val pendingPeopleCount: Int = 0,
+    val pendingExpensesCount: Int = 0,
+    val people: List<PersonSplitPendingSummary> = emptyList(),
+    val items: List<SplitExpenseShareItem> = emptyList(),
+    val userShareByGroupExpenseId: Map<String, Double> = emptyMap()
+) {
+    val hasAnySplits: Boolean get() = totalFriendsShare > 0.004 || items.isNotEmpty()
+    val hasPending: Boolean get() = totalPending >= 0.01
+    val collectionProgress: Float
+        get() = if (totalFriendsShare > 0.004) (totalReceived / totalFriendsShare).toFloat().coerceIn(0f, 1f) else 0f
+}
 
 data class TrendPoint(
     val label: String,

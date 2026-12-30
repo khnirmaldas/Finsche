@@ -202,7 +202,8 @@ fun SettlementEntity.toDomain() = SettlementRecord(
     bankAccountId = bankAccountId,
     date = DateUtils.fromIso(settlementDate),
     notes = notes,
-    status = status
+    status = status,
+    idempotencyKey = idempotencyKey
 )
 
 fun RecurringTransactionEntity.toDomain(accountNames: Map<String, String>) = RecurringTransaction(

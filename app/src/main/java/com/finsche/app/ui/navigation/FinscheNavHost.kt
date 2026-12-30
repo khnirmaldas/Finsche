@@ -53,6 +53,7 @@ import com.finsche.app.ui.screens.home.FinanceViewModel
 import com.finsche.app.ui.screens.home.HomeScreen
 import com.finsche.app.ui.screens.insights.InsightsScreen
 import com.finsche.app.ui.screens.insights.InsightsViewModel
+import com.finsche.app.ui.screens.insights.SplitPaymentsStandaloneScreen
 import com.finsche.app.ui.screens.profile.CustomiseHomeScreen
 import com.finsche.app.ui.screens.profile.MyMoneyScreen
 import com.finsche.app.ui.screens.profile.ProfileScreen
@@ -232,7 +233,15 @@ fun FinscheNavHost(
                         onOpenProfile = { navigateToTab("profile") },
                         onOpenAddTransaction = { navController.navigate("add_transaction") },
                         onOpenLent = { navController.navigate("transactions?tab=LEND_OWE&filter=LENT") },
-                        onOpenBorrowed = { navController.navigate("transactions?tab=LEND_OWE&filter=OWE") }
+                        onOpenBorrowed = { navController.navigate("transactions?tab=LEND_OWE&filter=OWE") },
+                        onOpenSplitPayments = { navController.navigate("split_payments") }
+                )
+            }
+
+            composable("split_payments") {
+                SplitPaymentsStandaloneScreen(
+                        viewModel = financeViewModel,
+                        onBack = { navController.popBackStack() }
                 )
             }
 

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.Savings
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,7 @@ import com.finsche.app.core.util.DateUtils
 import com.finsche.app.domain.model.CategoryBreakdown
 import com.finsche.app.domain.model.FinscheTransaction
 import com.finsche.app.domain.model.LendCreditSummary
+import com.finsche.app.domain.model.SplitInsightsDashboard
 import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.ui.components.CategoryIconBadge
 import com.finsche.app.ui.components.FinscheCard
@@ -118,7 +121,7 @@ private enum class OverviewTab(val label: String, val icon: ImageVector) {
     SPENDING("Spending", Icons.Rounded.PieChart),
     INCOME("Income", Icons.Rounded.Download),
     SAVINGS("Savings", Icons.Rounded.Savings),
-    LEND_CREDIT("Lent / Borrowed", Icons.Rounded.SwapHoriz)
+    LEND_CREDIT("Lent/Borrowed/Split", Icons.Rounded.SwapHoriz)
 }
 
 @Composable
@@ -131,7 +134,8 @@ fun HomeScreen(
     onOpenProfile: () -> Unit,
     onOpenAddTransaction: () -> Unit,
     onOpenLent: () -> Unit = onSeeAllTransactions,
-    onOpenBorrowed: () -> Unit = onSeeAllTransactions
+    onOpenBorrowed: () -> Unit = onSeeAllTransactions,
+    onOpenSplitPayments: () -> Unit = onOpenInsights
 ) {
     val state by viewModel.dashboardState.collectAsState()
     val isDark = LocalFinscheDarkTheme.current
@@ -288,9 +292,11 @@ fun HomeScreen(
                             )
                             OverviewTab.LEND_CREDIT -> LendCreditTabPage(
                                 summary = state.lendCreditSummary,
+                                splitSummary = state.splitInsightsSummary,
                                 currencySymbol = state.currencySymbol,
                                 onOpenLent = onOpenLent,
-                                onOpenBorrowed = onOpenBorrowed
+                                onOpenBorrowed = onOpenBorrowed,
+                                onOpenSplitPayments = onOpenSplitPayments
                             )
                         }
                     }
@@ -345,7 +351,7 @@ fun HomeScreen(
                 "Negative" -> expenseText
                 else -> purpleAccent
             }
-            val lendOweTone = if (state.lendCreditSummary.hasActiveItems) FinschePurpleVibrant else positiveText
+            val lendOweTone = if (state.hasActiveLentBorrowedOrSplit) FinschePurpleVibrant else positiveText
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val useScrollableRow = maxWidth < 360.dp
@@ -407,8 +413,18 @@ fun HomeScreen(
                     }
                 }
                 val card4: @Composable (Modifier) -> Unit = { mod ->
+                    val combinedTotal = state.lendCreditSummary.totalLent +
+                        state.lendCreditSummary.totalOwe +
+                        state.splitInsightsSummary.totalPending
+                    val activeBarProgress = if (state.hasActiveLentBorrowedOrSplit && combinedTotal > 0.0) {
+                        ((state.lendCreditSummary.totalLent + state.splitInsightsSummary.totalPending) / combinedTotal)
+                            .toFloat()
+                            .coerceIn(0.25f, 1f)
+                    } else {
+                        1f
+                    }
                     QuickSummaryCard(
-                        title = "Lent / Borrowed",
+                        title = "Lent/Borrowed/Split",
                         status = state.lendOweStatusLabel,
                         statusColor = lendOweTone,
                         icon = Icons.Rounded.SwapHoriz,
@@ -418,11 +434,7 @@ fun HomeScreen(
                         modifier = mod
                     ) {
                         MiniSplitProgress(
-                            progress = if (state.lendCreditSummary.hasActiveItems) {
-                                state.lendCreditSummary.lentRatio.coerceAtLeast(0.25f)
-                            } else {
-                                1f
-                            },
+                            progress = activeBarProgress,
                             color = lendOweTone
                         )
                     }
@@ -449,6 +461,15 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // 3b. Dedicated Pending Split Payments Overview Shortcut
+        item {
+            PendingSplitPaymentsShortcutCard(
+                splitSummary = state.splitInsightsSummary,
+                currencySymbol = state.currencySymbol,
+                onClick = onOpenSplitPayments
+            )
         }
 
         // 4. Recent Spending Card (Expenses ONLY, NO monetary amounts!)
@@ -600,11 +621,12 @@ private fun OverviewSegmentedTabs(
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = tab.label,
-                        fontSize = 9.5.sp,
+                        fontSize = if (tab == OverviewTab.LEND_CREDIT) 8.sp else 9.5.sp,
+                        lineHeight = 9.5.sp,
+                        textAlign = TextAlign.Center,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = if (isSelected) FinscheWhite else FinscheAdaptiveColors.subText,
-                        maxLines = 1,
-                        softWrap = false,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -696,11 +718,102 @@ private fun OrbTabPage(
 }
 
 @Composable
+private fun PendingSplitPaymentsShortcutCard(
+    splitSummary: SplitInsightsDashboard,
+    currencySymbol: String,
+    onClick: () -> Unit
+) {
+    val isDark = LocalFinscheDarkTheme.current
+    val accent = if (splitSummary.hasPending) FinschePurpleVibrant else FinscheAdaptiveColors.positiveText
+    val iconBg = if (splitSummary.hasPending) {
+        if (isDark) Color(0xFF281E4E) else Color(0xFFECE8FF)
+    } else {
+        FinscheAdaptiveColors.positiveSoft
+    }
+
+    GlassEntrance(delayMillis = 80) {
+        GlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onClick,
+            level = LiquidGlassLevel.Subtle,
+            cornerRadius = 22.dp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = "Pending Split Payments",
+                        tint = accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pending Split Payments",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = FinscheAdaptiveColors.heading,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            splitSummary.hasPending -> "${splitSummary.pendingPeopleCount} ${if (splitSummary.pendingPeopleCount == 1) "friend" else "friends"} · ${splitSummary.pendingExpensesCount} split${if (splitSummary.pendingExpensesCount == 1) "" else "s"}"
+                            splitSummary.hasAnySplits -> "All split expenses settled"
+                            else -> "Track unpaid friend shares"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = FinscheAdaptiveColors.subText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = CurrencyFormatter.format(splitSummary.totalPending, currencySymbol),
+                        style = FinscheNumberStyles.rowAmount,
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Text(
+                        text = "Split",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FinscheAdaptiveColors.mutedText,
+                        fontSize = 10.sp
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "Open split payments",
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LendCreditTabPage(
     summary: LendCreditSummary,
+    splitSummary: SplitInsightsDashboard,
     currencySymbol: String,
     onOpenLent: () -> Unit,
-    onOpenBorrowed: () -> Unit
+    onOpenBorrowed: () -> Unit,
+    onOpenSplitPayments: () -> Unit
 ) {
     val isDark = LocalFinscheDarkTheme.current
     val headingColor = FinscheAdaptiveColors.heading
@@ -736,6 +849,62 @@ private fun LendCreditTabPage(
                 bg = FinscheAdaptiveColors.expenseSoft,
                 modifier = Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(onClick = onOpenBorrowed)
             )
+        }
+
+        // Third prominent metric card: Total Split Amount (friends owe from split expenses)
+        GlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onOpenSplitPayments),
+            shape = RoundedCornerShape(18.dp),
+            level = LiquidGlassLevel.Subtle,
+            tintOverride = FinscheAdaptiveColors.indigoSoft.copy(alpha = 0.85f),
+            elevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = "Total Split Amount",
+                        tint = purpleAccent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Total Split Amount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = FinscheAdaptiveColors.subText
+                    )
+                    Text(
+                        text = if (splitSummary.hasPending) {
+                            "${splitSummary.pendingPeopleCount} ${if (splitSummary.pendingPeopleCount == 1) "friend" else "friends"} pending"
+                        } else {
+                            "All split expenses settled"
+                        },
+                        fontSize = 10.5.sp,
+                        color = FinscheAdaptiveColors.mutedText
+                    )
+                }
+                Text(
+                    text = CurrencyFormatter.format(splitSummary.totalPending, currencySymbol),
+                    style = FinscheNumberStyles.cardAmount.copy(fontSize = 17.sp),
+                    color = if (splitSummary.hasPending) purpleAccent else positiveText
+                )
+            }
         }
 
         // Visual comparison bar between money lent and money borrowed
@@ -864,6 +1033,57 @@ private fun LendCreditTabPage(
                         color = expenseText
                     )
                 }
+
+                HorizontalDivider(
+                    color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(horizontal = 14.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenSplitPayments)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(FinscheAdaptiveColors.indigoSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Groups,
+                            contentDescription = null,
+                            tint = purpleAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Total Split Amount",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = headingColor
+                        )
+                        Text(
+                            if (splitSummary.hasPending) {
+                                "${splitSummary.pendingPeopleCount} ${if (splitSummary.pendingPeopleCount == 1) "friend owes" else "friends owe"} from splits"
+                            } else {
+                                "Pending split payments"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subTextColor
+                        )
+                    }
+                    Text(
+                        text = CurrencyFormatter.format(splitSummary.totalPending, currencySymbol),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (splitSummary.hasPending) purpleAccent else positiveText
+                    )
+                }
             }
         }
     }
@@ -954,10 +1174,10 @@ private fun QuickSummaryCard(
             Column {
                 Text(
                     text = title,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
+                    lineHeight = 11.sp,
                     color = FinscheAdaptiveColors.subText,
-                    maxLines = 1,
-                    softWrap = false,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(1.dp))

@@ -18,8 +18,11 @@ import com.finsche.app.domain.model.LendOweDashboard
 import com.finsche.app.domain.model.LendOweItem
 import com.finsche.app.domain.model.BudgetMember
 import com.finsche.app.domain.model.PersonDebtSummary
+import com.finsche.app.domain.model.PersonSplitPendingSummary
 import com.finsche.app.domain.model.RecurrenceFrequency
 import com.finsche.app.domain.model.RecurringTransaction
+import com.finsche.app.domain.model.SplitExpenseShareItem
+import com.finsche.app.domain.model.SplitInsightsDashboard
 import com.finsche.app.domain.model.SplitMethod
 import com.finsche.app.domain.model.TransactionType
 import com.finsche.app.domain.model.UnifiedWalletSummary
@@ -69,6 +72,7 @@ data class DashboardState(
     val selectedMonthIncomeBreakdowns: List<CategoryBreakdown> = emptyList(),
     val selectedMonthSavingsBreakdowns: List<CategoryBreakdown> = emptyList(),
     val lendCreditSummary: LendCreditSummary = LendCreditSummary(),
+    val splitInsightsSummary: SplitInsightsDashboard = SplitInsightsDashboard(),
     val prevMonthSavings: Double = 0.0
 ) {
     val allHomeWidgetsDisabled: Boolean
@@ -109,8 +113,11 @@ data class DashboardState(
             else -> "Neutral"
         }
 
+    val hasActiveLentBorrowedOrSplit: Boolean
+        get() = lendCreditSummary.hasActiveItems || splitInsightsSummary.hasPending
+
     val lendOweStatusLabel: String
-        get() = if (lendCreditSummary.hasActiveItems) "Active" else "Settled"
+        get() = if (hasActiveLentBorrowedOrSplit) "Active" else "Settled"
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -184,6 +191,10 @@ class FinanceViewModel @Inject constructor(
         .flatMapLatest { uid -> if (uid.isBlank()) flowOf(LendOweDashboard()) else repository.observeLendOweDashboard(uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LendOweDashboard())
 
+    val splitInsights: StateFlow<SplitInsightsDashboard> = userIdFlow
+        .flatMapLatest { uid -> if (uid.isBlank()) flowOf(SplitInsightsDashboard()) else repository.observeSplitInsightsDashboard(uid) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SplitInsightsDashboard())
+
     val recurringRules: StateFlow<List<RecurringTransaction>> = userIdFlow
         .flatMapLatest { uid -> if (uid.isBlank()) flowOf(emptyList()) else repository.observeRecurring(uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -196,8 +207,10 @@ class FinanceViewModel @Inject constructor(
             Triple(accts, txs, budgList)
         },
         notifications,
-        lendCreditSummary
-    ) { meta, core, notifs, groupLend ->
+        combine(lendCreditSummary, splitInsights) { lend, split -> lend to split }
+    ) { meta, core, notifs, lendSplitPair ->
+        val groupLend = lendSplitPair.first
+        val splitDash = lendSplitPair.second
         val prefs = meta[0] as AppPreferences
         val prof = meta[1] as UserProfile?
         val month = meta[2] as YearMonth
@@ -305,6 +318,7 @@ class FinanceViewModel @Inject constructor(
             selectedMonthIncomeBreakdowns = selectedMonthIncomeBreakdowns,
             selectedMonthSavingsBreakdowns = selectedMonthSavingsBreakdowns,
             lendCreditSummary = combinedLendCredit,
+            splitInsightsSummary = splitDash,
             prevMonthSavings = prevSaving
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardState())
@@ -521,6 +535,7 @@ class FinanceViewModel @Inject constructor(
         amount: Double,
         maxAllowed: Double,
         notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
         onSuccess: () -> Unit = {},
         onFailure: (String) -> Unit = {}
     ) {
@@ -533,12 +548,69 @@ class FinanceViewModel @Inject constructor(
                 participant = participant,
                 repaymentAmount = amount,
                 maxAllowed = maxAllowed,
-                notes = notes
+                notes = notes,
+                paymentDate = paymentDate
             ).onSuccess {
                 _message.value = "Repayment recorded"
                 onSuccess()
             }.onFailure {
                 val msg = it.message ?: "Could not record repayment"
+                _error.value = msg
+                onFailure(msg)
+            }
+        }
+    }
+
+    fun recordSplitExpensePayment(
+        item: SplitExpenseShareItem,
+        amount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
+        onSuccess: () -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val prefs = userPreferences.preferences.first()
+            repository.recordSplitExpensePayment(
+                userId = prefs.currentUserId,
+                ownerName = prefs.currentUserName,
+                item = item,
+                repaymentAmount = amount,
+                notes = notes,
+                paymentDate = paymentDate
+            ).onSuccess {
+                _message.value = "Split payment recorded"
+                onSuccess()
+            }.onFailure {
+                val msg = it.message ?: "Could not record payment"
+                _error.value = msg
+                onFailure(msg)
+            }
+        }
+    }
+
+    fun recordPersonSplitPayment(
+        person: PersonSplitPendingSummary,
+        amount: Double,
+        notes: String = "",
+        paymentDate: LocalDate = LocalDate.now(),
+        onSuccess: () -> Unit = {},
+        onFailure: (String) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val prefs = userPreferences.preferences.first()
+            repository.recordPersonSplitPayment(
+                userId = prefs.currentUserId,
+                ownerName = prefs.currentUserName,
+                person = person,
+                repaymentAmount = amount,
+                notes = notes,
+                paymentDate = paymentDate
+            ).onSuccess {
+                _message.value = "Split payment recorded"
+                onSuccess()
+            }.onFailure {
+                val msg = it.message ?: "Could not record payment"
                 _error.value = msg
                 onFailure(msg)
             }
