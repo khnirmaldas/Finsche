@@ -165,10 +165,11 @@ fun BudgetScreen(
                     fontWeight = FontWeight.Bold,
                     color = FinscheAdaptiveColors.heading
                 )
+                val activeCustomRange = customRange
                 Text(
                     if (historyFilter == BudgetHistoryFilter.ARCHIVED) "Completed & archived history"
-                    else if (historyFilter == BudgetHistoryFilter.CUSTOM && customRange != null)
-                        "${DateUtils.formatShort(customRange!!.first)} – ${DateUtils.formatShort(customRange!!.second)}"
+                    else if (historyFilter == BudgetHistoryFilter.CUSTOM && activeCustomRange != null)
+                        "${DateUtils.formatShort(activeCustomRange.first)} – ${DateUtils.formatShort(activeCustomRange.second)}"
                     else "Personal limits & group events",
                     style = MaterialTheme.typography.bodySmall,
                     color = FinscheAdaptiveColors.subText
@@ -285,7 +286,7 @@ fun BudgetScreen(
                     }
                     Text(
                         text = "+ Add",
-                        color = FinscheTealDark,
+                        color = FinscheAdaptiveColors.tealText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
@@ -754,7 +755,7 @@ private fun GroupEventBudgetCard(
                             "${CurrencyFormatter.format(budget.myPersonalSpent, currencySymbol)} / ${CurrencyFormatter.format(budget.personalAllocated, currencySymbol)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Bold,
-                            color = FinscheTealDark
+                            color = FinscheAdaptiveColors.tealText
                         )
                     }
                 }

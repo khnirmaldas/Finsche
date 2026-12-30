@@ -64,47 +64,47 @@ enum class OrbPalette(
 ) {
     SPENDING(
         coreColors = listOf(
-            Color(0xFF4F46E5), // Deep electric blue-indigo
-            Color(0xFF7C3AED), // Vibrant violet
-            Color(0xFFEC4899), // Magenta rose
-            Color(0xFFFF6B35)  // Warm coral-orange
+            Color(0xFFA855F7), // Purple
+            Color(0xFFEC4899), // Pink
+            Color(0xFFFFAD42), // Orange
+            Color(0xFFF6CB62)  // Yellow
         ),
         arcColors = listOf(
-            Color(0xFF5B21B6), // Royal purple
-            Color(0xFFEF4444), // Coral red
-            Color(0xFFF59E0B), // Warm amber
-            Color(0xFFD946EF), // Fuchsia
-            Color(0xFF3B82F6)  // Bright blue
+            Color(0xFFA855F7), // Purple
+            Color(0xFFEC4899), // Pink
+            Color(0xFFFFAD42), // Orange
+            Color(0xFF38D9D6), // Cyan
+            Color(0xFF5798F7)  // Blue
         )
     ),
     INCOME(
         coreColors = listOf(
-            Color(0xFF1D4ED8), // Deep blue
-            Color(0xFF4F46E5), // Indigo
-            Color(0xFF0D9488), // Teal
-            Color(0xFF34D399)  // Emerald
+            Color(0xFF5798F7), // Blue
+            Color(0xFF38D9D6), // Cyan
+            Color(0xFF62E6B5), // Mint green
+            Color(0xFFA855F7)  // Subtle purple glow
         ),
         arcColors = listOf(
-            Color(0xFF10B981), // Emerald
-            Color(0xFF06B6D4), // Cyan
-            Color(0xFF6366F1), // Indigo
-            Color(0xFF2DD4BF), // Mint teal
-            Color(0xFF8B5CF6)  // Violet
+            Color(0xFF62E6B5), // Mint green
+            Color(0xFF38D9D6), // Cyan
+            Color(0xFF5798F7), // Blue
+            Color(0xFFA855F7), // Purple
+            Color(0xFFF6CB62)  // Yellow
         )
     ),
     SAVINGS(
         coreColors = listOf(
-            Color(0xFF4338CA), // Indigo
-            Color(0xFF7C3AED), // Violet
-            Color(0xFF2563EB), // Blue
-            Color(0xFF2DD4BF)  // Teal
+            Color(0xFFA855F7), // Purple
+            Color(0xFF5798F7), // Blue
+            Color(0xFF38D9D6), // Cyan
+            Color(0xFF62E6B5)  // Mint
         ),
         arcColors = listOf(
-            Color(0xFF7C3AED), // Violet
-            Color(0xFF2DD4BF), // Teal
-            Color(0xFF3B82F6), // Blue
-            Color(0xFF10B981), // Emerald
-            Color(0xFFA855F7)  // Purple
+            Color(0xFF38D9D6), // Cyan
+            Color(0xFF5798F7), // Blue
+            Color(0xFFA855F7), // Purple
+            Color(0xFF62E6B5), // Mint
+            Color(0xFFEC4899)  // Pink
         )
     )
 }
@@ -223,7 +223,7 @@ fun GradientOrbChart(
 
                 // Soft track behind curved arcs
                 drawArc(
-                    color = trackColor.copy(alpha = if (isDark) 0.45f else 0.65f),
+                    color = trackColor.copy(alpha = trackColor.alpha * (if (isDark) 0.55f else 0.65f)),
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -250,9 +250,9 @@ fun GradientOrbChart(
                     }
                 }
 
-                // White/surface separator ring around orb
+                // Charcoal/white separator ring around orb matching card surface
                 drawCircle(
-                    color = if (isDark) Color(0xFF151933) else Color.White,
+                    color = if (isDark) Color(0xFF1B1D21) else Color.White,
                     radius = orbR + 3.dp.toPx(),
                     center = Offset(cx, cy)
                 )

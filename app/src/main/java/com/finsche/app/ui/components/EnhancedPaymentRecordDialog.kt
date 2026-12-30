@@ -83,7 +83,7 @@ fun EnhancedPaymentRecordDialog(
     onDismiss: () -> Unit,
     onConfirm: (amount: Double, paymentDate: LocalDate, description: String, onError: (String) -> Unit) -> Unit
 ) {
-    val accent = if (isReceiving) FinscheTealDark else FinscheExpense
+    val accent = if (isReceiving) FinscheAdaptiveColors.tealText else FinscheAdaptiveColors.orangeText
     val softBg = if (isReceiving) FinscheAdaptiveColors.positiveSoft else FinscheAdaptiveColors.expenseSoft
 
     var amountText by remember(remainingAmount) { mutableStateOf(formatInputAmount(remainingAmount)) }
@@ -148,7 +148,7 @@ fun EnhancedPaymentRecordDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         PaymentStatColumn("Original", CurrencyFormatter.format(originalAmount, currencySymbol), FinscheAdaptiveColors.heading)
-                        PaymentStatColumn("Already Paid", CurrencyFormatter.format(alreadyPaidAmount, currencySymbol), FinscheTealDark)
+                        PaymentStatColumn("Already Paid", CurrencyFormatter.format(alreadyPaidAmount, currencySymbol), FinscheAdaptiveColors.tealText)
                         PaymentStatColumn("Remaining", CurrencyFormatter.format(remainingAmount, currencySymbol), accent)
                     }
                 }
@@ -208,7 +208,7 @@ fun EnhancedPaymentRecordDialog(
                     Text(it, color = FinscheExpense, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                 }
 
-                HorizontalDivider(color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.5f))
+                HorizontalDivider(color = FinscheAdaptiveColors.cardBorder)
                 Text(
                     text = helperNote,
                     style = MaterialTheme.typography.labelSmall,
@@ -277,7 +277,7 @@ private fun QuickFillChip(
             text = label,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) FinscheTealDark else FinscheAdaptiveColors.heading,
+            color = if (selected) FinscheAdaptiveColors.tealText else FinscheAdaptiveColors.heading,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
     }

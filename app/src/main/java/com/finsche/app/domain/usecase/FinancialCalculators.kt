@@ -242,8 +242,8 @@ object SmartCustomSplitCalculator {
         val extra = (safeRem - base * count).toInt()
         val finalAlloc = mutableMapOf<String, Double>()
         participants.forEach { name ->
-            if (manualPaiseMap.containsKey(name)) {
-                finalAlloc[name] = manualPaiseMap[name]!! / 100.0
+            manualPaiseMap[name]?.let { manualPaise ->
+                finalAlloc[name] = manualPaise / 100.0
             }
         }
         unassigned.forEachIndexed { idx, name ->

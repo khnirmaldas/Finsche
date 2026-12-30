@@ -103,20 +103,24 @@ internal object TxDarkColors {
     val Card: Color
         @Composable get() = LocalLiquidGlassTokens.current.mediumFillTop
     val Secondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xA6EAF0FB)
-    val Purple = FinschePurpleVibrant
-    val PurpleStart = FinschePurplePrimary
-    val PurpleEnd = FinscheRoyalIndigo
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF22242A) else Color(0xA6EAF0FB)
+    val Purple = Color(0xFFA855F7)
+    val PurpleStart = Color(0xFFA855F7)
+    val PurpleEnd = Color(0xFFEC4899)
     val OnAccent = Color(0xFFFFFFFF)
     val Green: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else FinscheTealDark
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF62E6B5) else FinscheTealDark
     val GreenDark = FinscheTealDark
     val Coral: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheExpenseDark else FinscheExpense
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFFB7185) else FinscheExpense
     val Amber: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheWarningDark else FinscheWarning
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFF6CB62) else FinscheWarning
+    val Orange: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFFFAD42) else FinscheWarning
+    val Cyan: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF38D9D6) else Color(0xFF0E9F9C)
     val Violet: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA997FC) else FinschePurplePrimary
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA855F7) else FinschePurplePrimary
     val TextPrimary: Color
         @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextPrimary else FinscheTextPrimary
     val TextSecondary: Color

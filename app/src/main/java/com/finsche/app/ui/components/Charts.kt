@@ -53,10 +53,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finsche.app.core.theme.ChartColors
+import com.finsche.app.core.theme.DarkChartColors
 import com.finsche.app.core.theme.FinscheAdaptiveColors
+import com.finsche.app.core.theme.FinscheDarkCyan
+import com.finsche.app.core.theme.FinscheDarkMint
+import com.finsche.app.core.theme.FinscheDarkOrange
+import com.finsche.app.core.theme.FinscheDarkPink
+import com.finsche.app.core.theme.FinscheDarkPurple
 import com.finsche.app.core.theme.FinscheExpense
 import com.finsche.app.core.theme.FinscheIndigo
 import com.finsche.app.core.theme.FinscheTeal
+import com.finsche.app.core.theme.LocalFinscheDarkTheme
 import com.finsche.app.core.theme.LocalReducedMotion
 import com.finsche.app.core.theme.SpendingChartColors
 import com.finsche.app.core.util.CurrencyFormatter
@@ -84,6 +91,7 @@ fun ExpenseDonutChart(
     val trackColor = FinscheAdaptiveColors.chartTrack
     val headingColor = FinscheAdaptiveColors.heading
     val mutedColor = FinscheAdaptiveColors.mutedText
+    val activePalette = if (LocalFinscheDarkTheme.current) DarkChartColors else ChartColors
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -111,7 +119,7 @@ fun ExpenseDonutChart(
                     var start = -90f
                     breakdowns.forEachIndexed { idx, item ->
                         val sweep = (item.percentage / 100f) * 360f * sweepFactor
-                        val color = ChartColors[idx % ChartColors.size]
+                        val color = activePalette[idx % activePalette.size]
                         drawArc(
                             color = color,
                             startAngle = start,
@@ -155,7 +163,7 @@ fun ExpenseDonutChart(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(ChartColors[idx % ChartColors.size])
+                            .background(activePalette[idx % activePalette.size])
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -197,6 +205,7 @@ fun PercentageOnlyDonutChart(
     val trackColor = FinscheAdaptiveColors.chartTrack
     val headingColor = FinscheAdaptiveColors.heading
     val mutedColor = FinscheAdaptiveColors.mutedText
+    val activePalette = if (LocalFinscheDarkTheme.current) DarkChartColors else ChartColors
 
     val displayed = remember(breakdowns) {
         if (breakdowns.isEmpty()) emptyList()
@@ -244,7 +253,7 @@ fun PercentageOnlyDonutChart(
                     var start = -90f
                     breakdowns.forEachIndexed { idx, item ->
                         val sweep = (item.percentage / 100f) * 360f * sweepFactor
-                        val color = ChartColors[idx % ChartColors.size]
+                        val color = activePalette[idx % activePalette.size]
                         drawArc(
                             color = color,
                             startAngle = start,
@@ -288,7 +297,7 @@ fun PercentageOnlyDonutChart(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(ChartColors[idx % ChartColors.size])
+                            .background(activePalette[idx % activePalette.size])
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -338,6 +347,7 @@ fun InteractiveSpendingDonutChart(
     val mutedColor = FinscheAdaptiveColors.mutedText
     val indigoSoft = FinscheAdaptiveColors.indigoSoft
     val indigoAccent = FinscheAdaptiveColors.indigoAccent
+    val activePalette = if (LocalFinscheDarkTheme.current) DarkChartColors else SpendingChartColors
 
     // Largest-remainder rounding ensures displayed integer percentages always sum to 100%
     val roundedPercentages = remember(breakdowns) {
@@ -432,7 +442,7 @@ fun InteractiveSpendingDonutChart(
                             else -> 0.32f
                         }
                         val strokeWidth = if (isSelected) baseStroke + selectedExtra else baseStroke
-                        val baseColor = SpendingChartColors[idx % SpendingChartColors.size]
+                        val baseColor = activePalette[idx % activePalette.size]
                         drawArc(
                             color = baseColor.copy(alpha = alpha),
                             startAngle = start + gapDeg / 2f,
@@ -478,7 +488,7 @@ fun InteractiveSpendingDonutChart(
                         )
                     }
                 } else {
-                    val color = SpendingChartColors[idx % SpendingChartColors.size]
+                    val color = activePalette[idx % activePalette.size]
                     val name = breakdowns[idx].categoryName
                     val pct = roundedPercentages.getOrElse(idx) { breakdowns[idx].percentage.roundToInt() }
                     Column(
@@ -519,7 +529,7 @@ fun InteractiveSpendingDonutChart(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 breakdowns.take(6).forEachIndexed { idx, item ->
-                    val color = SpendingChartColors[idx % SpendingChartColors.size]
+                    val color = activePalette[idx % activePalette.size]
                     val pct = roundedPercentages.getOrElse(idx) { item.percentage.roundToInt() }
                     val isSelected = selectedIndex == idx
                     val rowBg = if (isSelected) color.copy(alpha = 0.12f) else Color.Transparent
@@ -594,6 +604,9 @@ fun TrendLineChart(
     val maxVal = (values.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
     val guideColor = FinscheAdaptiveColors.chartTrack
     val mutedColor = FinscheAdaptiveColors.mutedText
+    val isDark = LocalFinscheDarkTheme.current
+    val resolvedStartColor = if (isDark) FinscheDarkPurple else lineColor
+    val resolvedEndColor = if (isDark) FinscheDarkPink else lineColor
 
     Column(modifier = modifier.fillMaxWidth()) {
         Canvas(
@@ -644,17 +657,24 @@ fun TrendLineChart(
             drawPath(
                 path = fillPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f))
+                    colors = if (isDark) {
+                        listOf(FinscheDarkPurple.copy(alpha = 0.34f), FinscheDarkPink.copy(alpha = 0.14f), Color.Transparent)
+                    } else {
+                        listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f))
+                    }
                 )
             )
             drawPath(
                 path = linePath,
-                color = lineColor,
+                brush = Brush.horizontalGradient(listOf(resolvedStartColor, resolvedEndColor)),
                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
             )
             coords.forEach { pt ->
-                drawCircle(color = Color.White, radius = 4.5.dp.toPx(), center = pt)
-                drawCircle(color = lineColor, radius = 3.dp.toPx(), center = pt)
+                if (isDark) {
+                    drawCircle(color = FinscheDarkPink.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = pt)
+                }
+                drawCircle(color = if (isDark) Color(0xFFF5F5F7) else Color.White, radius = 4.5.dp.toPx(), center = pt)
+                drawCircle(color = resolvedEndColor, radius = 2.8.dp.toPx(), center = pt)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -682,15 +702,27 @@ fun IncomeExpenseBarChart(
     if (points.isEmpty()) return
     val maxVal = points.maxOf { maxOf(it.income, it.expense) }.coerceAtLeast(1.0)
     val mutedColor = FinscheAdaptiveColors.mutedText
+    val isDark = LocalFinscheDarkTheme.current
+    val incBrush = if (isDark) {
+        Brush.verticalGradient(listOf(FinscheDarkMint, FinscheDarkCyan))
+    } else {
+        Brush.verticalGradient(listOf(FinscheTeal, FinscheTeal))
+    }
+    val expBrush = if (isDark) {
+        Brush.verticalGradient(listOf(FinscheDarkPink, FinscheDarkOrange))
+    } else {
+        Brush.verticalGradient(listOf(FinscheExpense, FinscheExpense))
+    }
+    val trackColor = FinscheAdaptiveColors.chartTrack
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            LegendDot("Income", FinscheTeal)
+            LegendDot("Income", if (isDark) FinscheDarkMint else FinscheTeal)
             Spacer(Modifier.width(12.dp))
-            LegendDot("Expense", FinscheExpense)
+            LegendDot("Expense", if (isDark) FinscheDarkPink else FinscheExpense)
         }
         Spacer(Modifier.height(8.dp))
         Canvas(
@@ -702,22 +734,53 @@ fun IncomeExpenseBarChart(
             val h = size.height
             val slotW = size.width / points.size
             val barW = (slotW * 0.28f).coerceIn(6.dp.toPx(), 18.dp.toPx())
+            val trackFill = if (isDark) Color(0xFF252730) else trackColor.copy(alpha = 0.5f)
+            // Subtle horizontal guide lines
+            for (g in 0..2) {
+                val y = h * (g / 2f)
+                drawLine(
+                    color = trackColor,
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 0.8.dp.toPx()
+                )
+            }
             points.forEachIndexed { idx, pt ->
                 val centerX = idx * slotW + slotW / 2f
-                val incH = ((pt.income / maxVal).toFloat() * h).coerceAtLeast(2f)
-                val expH = ((pt.expense / maxVal).toFloat() * h).coerceAtLeast(2f)
-                drawRoundRect(
-                    color = FinscheTeal,
-                    topLeft = Offset(centerX - barW - 2.dp.toPx(), h - incH),
-                    size = Size(barW, incH),
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                )
-                drawRoundRect(
-                    color = FinscheExpense,
-                    topLeft = Offset(centerX + 2.dp.toPx(), h - expH),
-                    size = Size(barW, expH),
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                )
+                val incH = ((pt.income / maxVal).toFloat() * h)
+                val expH = ((pt.expense / maxVal).toFloat() * h)
+                if (isDark) {
+                    drawRoundRect(
+                        color = trackFill,
+                        topLeft = Offset(centerX - barW - 2.dp.toPx(), 0f),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color = trackFill,
+                        topLeft = Offset(centerX + 2.dp.toPx(), 0f),
+                        size = Size(barW, h),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
+                if (pt.income > 0.0) {
+                    val drawH = incH.coerceAtLeast(barW * 0.6f)
+                    drawRoundRect(
+                        brush = incBrush,
+                        topLeft = Offset(centerX - barW - 2.dp.toPx(), h - drawH),
+                        size = Size(barW, drawH),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
+                if (pt.expense > 0.0) {
+                    val drawH = expH.coerceAtLeast(barW * 0.6f)
+                    drawRoundRect(
+                        brush = expBrush,
+                        topLeft = Offset(centerX + 2.dp.toPx(), h - drawH),
+                        size = Size(barW, drawH),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))

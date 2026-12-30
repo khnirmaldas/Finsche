@@ -121,8 +121,8 @@ fun ProfileScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(displayName, style = MaterialTheme.typography.titleLarge, color = FinscheAdaptiveColors.heading)
                         Text(displayEmail, style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.subText)
-                        if (!profile?.phone.isNullOrBlank()) {
-                            Text(profile!!.phone, style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.mutedText)
+                        profile?.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                            Text(phone, style = MaterialTheme.typography.bodySmall, color = FinscheAdaptiveColors.mutedText)
                         }
                         Spacer(Modifier.height(6.dp))
                         Surface(

@@ -3,6 +3,7 @@ package com.finsche.app.data.repository
 import androidx.room.withTransaction
 import com.finsche.app.core.security.UserPreferences
 import com.finsche.app.core.util.DateUtils
+import com.finsche.app.core.util.suspendRunCatching
 import com.finsche.app.data.local.BankAccountDao
 import com.finsche.app.data.local.BankAccountEntity
 import com.finsche.app.data.local.BudgetDao
@@ -132,7 +133,7 @@ class FinscheRepository @Inject constructor(
     fun observeProfile(userId: String): Flow<UserProfile?> =
         profileDao.observeProfile(userId).map { it?.toDomain() }
 
-    suspend fun updateProfile(userId: String, fullName: String, phone: String): Result<Unit> = runCatching {
+    suspend fun updateProfile(userId: String, fullName: String, phone: String): Result<Unit> = suspendRunCatching {
         val existing = profileDao.getProfile(userId)
             ?: throw IllegalStateException("Profile not found")
         val updated = existing.copy(fullName = fullName.trim(), phone = phone.trim())
@@ -154,7 +155,7 @@ class FinscheRepository @Inject constructor(
         openingBalance: Double,
         isPrimary: Boolean,
         colorHex: String = "#25245F"
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to add a bank account" }
         require(bankName.isNotBlank()) { "Enter bank name" }
         require(accountHolder.isNotBlank()) { "Enter account holder name" }
@@ -198,7 +199,7 @@ class FinscheRepository @Inject constructor(
         }
     }
 
-    suspend fun deleteBankAccount(userId: String, accountId: String): Result<Unit> = runCatching {
+    suspend fun deleteBankAccount(userId: String, accountId: String): Result<Unit> = suspendRunCatching {
         val txCount = transactionDao.countForAccount(accountId)
         val remaining = bankAccountDao.getAccounts(userId).filter { it.id != accountId }
         db.withTransaction {
@@ -228,7 +229,7 @@ class FinscheRepository @Inject constructor(
         parentId: String? = null,
         iconName: String? = null,
         colorHex: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to add a category" }
         val cleanName = name.trim()
         require(cleanName.isNotBlank()) { "Enter category name" }
@@ -260,7 +261,7 @@ class FinscheRepository @Inject constructor(
         iconName: String,
         colorHex: String,
         subcategories: List<Triple<String, String, String>> // (name, iconName, colorHex)
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in first" }
         val cleanName = name.trim()
         require(cleanName.isNotBlank()) { "Enter parent category name" }
@@ -308,7 +309,7 @@ class FinscheRepository @Inject constructor(
         iconName: String,
         colorHex: String,
         parentId: String? = null
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         val clean = newName.trim()
         require(clean.isNotBlank()) { "Enter a valid category name" }
         val existing = categoryDao.getById(categoryId)
@@ -323,7 +324,7 @@ class FinscheRepository @Inject constructor(
         )
     }
 
-    suspend fun reorderCategories(orderedIds: List<String>): Result<Unit> = runCatching {
+    suspend fun reorderCategories(orderedIds: List<String>): Result<Unit> = suspendRunCatching {
         db.withTransaction {
             orderedIds.forEachIndexed { index, id ->
                 categoryDao.updateSortOrder(id, index + 1)
@@ -331,7 +332,7 @@ class FinscheRepository @Inject constructor(
         }
     }
 
-    suspend fun renameCategory(categoryId: String, newName: String): Result<Unit> = runCatching {
+    suspend fun renameCategory(categoryId: String, newName: String): Result<Unit> = suspendRunCatching {
         val clean = newName.trim()
         require(clean.isNotBlank()) { "Enter a valid category name" }
         val existing = categoryDao.getById(categoryId)
@@ -341,7 +342,7 @@ class FinscheRepository @Inject constructor(
         categoryDao.updateMeta(existing.id, clean, icon, color)
     }
 
-    suspend fun deleteCategoryAndChildren(categoryId: String): Result<Unit> = runCatching {
+    suspend fun deleteCategoryAndChildren(categoryId: String): Result<Unit> = suspendRunCatching {
         db.withTransaction {
             categoryDao.deleteByIdAndChildren(categoryId)
         }
@@ -390,7 +391,7 @@ class FinscheRepository @Inject constructor(
         recurringEndDate: LocalDate? = null,
         recurrenceMeta: String? = null,
         budgetId: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to record an expense" }
         require(amount > 0) { "Amount must be greater than zero" }
         require(bankAccountId.isNotBlank()) { "Please select a bank account" }
@@ -464,7 +465,7 @@ class FinscheRepository @Inject constructor(
         intervalDays: Int? = null,
         recurringEndDate: LocalDate? = null,
         recurrenceMeta: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to record income" }
         require(amount > 0) { "Amount must be greater than zero" }
         require(bankAccountId.isNotBlank()) { "Please select a bank account" }
@@ -533,7 +534,7 @@ class FinscheRepository @Inject constructor(
         intervalDays: Int? = null,
         recurringEndDate: LocalDate? = null,
         recurrenceMeta: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to record savings" }
         require(amount > 0) { "Amount must be greater than zero" }
         require(bankAccountId.isNotBlank()) { "Please select a bank account" }
@@ -611,7 +612,7 @@ class FinscheRepository @Inject constructor(
         amount: Double,
         date: LocalDate,
         notes: String
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to transfer funds" }
         require(amount > 0) { "Transfer amount must be greater than zero" }
         require(sourceAccountId != destinationAccountId) { "Source and destination accounts must differ" }
@@ -686,7 +687,7 @@ class FinscheRepository @Inject constructor(
         notes: String,
         isCreditDebt: Boolean = false,
         counterparty: String? = null
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(amount > 0) { "Amount must be greater than zero" }
         require(bankAccountId.isNotBlank()) { "Select a bank account" }
         require(categoryName.isNotBlank()) { "Select a category" }
@@ -773,7 +774,7 @@ class FinscheRepository @Inject constructor(
         amount: Double,
         date: LocalDate,
         notes: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(amount > 0) { "Transfer amount must be greater than zero" }
         require(sourceAccountId.isNotBlank() && destinationAccountId.isNotBlank()) { "Select both bank accounts" }
         require(sourceAccountId != destinationAccountId) { "Source and destination accounts must differ" }
@@ -827,7 +828,7 @@ class FinscheRepository @Inject constructor(
     suspend fun getTransferById(transferId: String): com.finsche.app.domain.model.TransferRecord? =
         transferDao.getById(transferId)?.toDomain()
 
-    suspend fun deleteTransaction(transactionId: String): Result<Unit> = runCatching {
+    suspend fun deleteTransaction(transactionId: String): Result<Unit> = suspendRunCatching {
         db.withTransaction {
             val tx = transactionDao.getById(transactionId) ?: return@withTransaction
             when (runCatching { TransactionType.valueOf(tx.transactionType) }.getOrNull()) {
@@ -1114,7 +1115,7 @@ class FinscheRepository @Inject constructor(
         eventCategory: String = "",
         currencySymbol: String = "₹",
         participantBudgets: Map<String, Double> = emptyMap()
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to create a budget" }
         require(name.isNotBlank()) { "Enter a budget name" }
         val isShared = type == BudgetType.GROUP || type == BudgetType.TRAVEL || type == BudgetType.EVENT || extraParticipants.isNotEmpty()
@@ -1199,7 +1200,7 @@ class FinscheRepository @Inject constructor(
         repeatEnabled: Boolean,
         categoryNames: List<String>,
         eventCategory: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(name.isNotBlank()) { "Enter a budget name" }
         val existing = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
         val isPersonal = existing.budgetType == BudgetType.PERSONAL.name && !existing.isShared
@@ -1241,7 +1242,7 @@ class FinscheRepository @Inject constructor(
         displayName: String,
         plannedBudget: Double,
         actorUserId: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         val clean = displayName.trim()
         require(clean.isNotBlank()) { "Participant name cannot be empty" }
         val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
@@ -1285,7 +1286,7 @@ class FinscheRepository @Inject constructor(
         budgetId: String,
         memberId: String,
         actorUserId: String
-    ): Result<Boolean> = runCatching {
+    ): Result<Boolean> = suspendRunCatching {
         val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Budget not found")
         require(budget.ownerId == actorUserId) { "Only the group creator can remove participants" }
         val member = budgetMemberDao.getById(memberId) ?: throw IllegalStateException("Participant not found")
@@ -1308,7 +1309,7 @@ class FinscheRepository @Inject constructor(
         name: String,
         email: String? = null,
         plannedBudget: Double = 0.0
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(name.isNotBlank()) { "Enter participant name" }
         val clean = name.trim()
         budgetMemberDao.upsert(
@@ -1365,7 +1366,7 @@ class FinscheRepository @Inject constructor(
         expenseScope: ExpenseScope = ExpenseScope.GROUP,
         isLendBorrow: Boolean = false,
         dueDate: LocalDate? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to add a group expense" }
         require(amount > 0) { "Amount must be greater than zero" }
         require(description.isNotBlank()) { "Enter a short description" }
@@ -1480,7 +1481,7 @@ class FinscheRepository @Inject constructor(
         geId
     }
 
-    suspend fun deleteGroupExpense(expenseId: String): Result<Unit> = runCatching {
+    suspend fun deleteGroupExpense(expenseId: String): Result<Unit> = suspendRunCatching {
         db.withTransaction {
             val ge = groupExpenseDao.getById(expenseId) ?: return@withTransaction
             ge.linkedTransactionId?.let { txId ->
@@ -1515,7 +1516,7 @@ class FinscheRepository @Inject constructor(
         percentages: Map<String, Double> = emptyMap(),
         headcountOverride: Int? = null,
         expenseScope: ExpenseScope = ExpenseScope.GROUP
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to edit this expense" }
         require(amount > 0) { "Amount must be greater than zero" }
         require(description.isNotBlank()) { "Enter a short description" }
@@ -1628,7 +1629,7 @@ class FinscheRepository @Inject constructor(
         budgetId: String,
         forceNew: Boolean = false,
         validDays: Int = 30
-    ): Result<GroupInvitation> = runCatching {
+    ): Result<GroupInvitation> = suspendRunCatching {
         val budget = budgetDao.getById(budgetId) ?: throw IllegalStateException("Group budget not found")
         require(budget.ownerId == userId) { "Only the group creator can manage invitation links" }
 
@@ -1636,7 +1637,7 @@ class FinscheRepository @Inject constructor(
         if (!forceNew) {
             val active = groupInvitationDao.getLatestActiveForBudget(budgetId)
             if (active != null && active.expiresAtMs > now) {
-                return@runCatching active.toDomain()
+                return@suspendRunCatching active.toDomain()
             }
         } else {
             // Revoke previous active link before rotating
@@ -1662,11 +1663,11 @@ class FinscheRepository @Inject constructor(
         entity.toDomain()
     }
 
-    suspend fun revokeGroupInvitation(userId: String, invitationId: String): Result<Unit> = runCatching {
+    suspend fun revokeGroupInvitation(userId: String, invitationId: String): Result<Unit> = suspendRunCatching {
         groupInvitationDao.revoke(invitationId)
     }
 
-    suspend fun lookupInvitationByToken(userId: String, token: String): Result<TripInvitePreview> = runCatching {
+    suspend fun lookupInvitationByToken(userId: String, token: String): Result<TripInvitePreview> = suspendRunCatching {
         val clean = token.trim()
         require(clean.isNotBlank()) { "Invalid invitation link" }
         val inv = groupInvitationDao.getByToken(clean)
@@ -1694,7 +1695,7 @@ class FinscheRepository @Inject constructor(
         userId: String,
         userName: String,
         token: String
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to join this trip" }
         val inv = groupInvitationDao.getByToken(token.trim())
             ?: throw IllegalStateException("Invitation link not found")
@@ -1748,7 +1749,7 @@ class FinscheRepository @Inject constructor(
         notes: String = "",
         idempotencyKey: String,
         paymentDate: LocalDate = LocalDate.now()
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in to confirm a settlement" }
         require(amount > 0) { "Settlement amount must be greater than zero" }
         require(bankAccountId.isNotBlank()) { "Select a bank account for settlement" }
@@ -1854,7 +1855,7 @@ class FinscheRepository @Inject constructor(
         nextOccurrence: LocalDate,
         endDate: LocalDate?,
         notes: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(amount > 0) { "Amount must be greater than zero" }
         val existing = recurringDao.getById(recurringId)
             ?: throw IllegalStateException("Recurring rule not found")
@@ -1982,7 +1983,7 @@ class FinscheRepository @Inject constructor(
         return walletId
     }
 
-    suspend fun setOpeningBalance(userId: String, ownerName: String, openingBalance: Double): Result<Unit> = runCatching {
+    suspend fun setOpeningBalance(userId: String, ownerName: String, openingBalance: Double): Result<Unit> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in first" }
         require(openingBalance >= 0.0) { "Opening balance cannot be negative" }
         db.withTransaction {
@@ -2007,7 +2008,7 @@ class FinscheRepository @Inject constructor(
         ownerName: String,
         targetNewBalance: Double,
         reason: String
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(userId.isNotBlank()) { "Please sign in first" }
         val cleanReason = reason.trim().ifBlank { "Balance adjustment" }
         db.withTransaction {
@@ -2211,7 +2212,7 @@ class FinscheRepository @Inject constructor(
         repaymentAmount: Double,
         notes: String = "",
         paymentDate: LocalDate = LocalDate.now()
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         if (repaymentAmount <= 0.0) {
             throw IllegalArgumentException("Payment amount must be greater than zero")
         }
@@ -2333,11 +2334,11 @@ class FinscheRepository @Inject constructor(
         recurringEndDate: LocalDate? = null,
         recurrenceMeta: String? = null,
         budgetId: String? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         val resolvedAccountId = bankAccountId?.takeIf { it.isNotBlank() } ?: ensureUnifiedWalletId(userId, ownerName)
         val cleanFriends = friendNames.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         if (cleanFriends.isEmpty()) {
-            return addExpense(
+            return@suspendRunCatching addExpense(
                 userId = userId,
                 bankAccountId = resolvedAccountId,
                 categoryId = categoryId,
@@ -2351,7 +2352,7 @@ class FinscheRepository @Inject constructor(
                 intervalDays = intervalDays,
                 recurringEndDate = recurringEndDate,
                 recurrenceMeta = recurrenceMeta
-            )
+            ).getOrThrow()
         }
         require(userId.isNotBlank()) { "Please sign in to split an expense" }
         require(amount > 0) { "Amount must be greater than zero" }
@@ -2405,7 +2406,7 @@ class FinscheRepository @Inject constructor(
         date: LocalDate,
         notes: String,
         dueDate: LocalDate? = null
-    ): Result<String> = runCatching {
+    ): Result<String> = suspendRunCatching {
         val cleanPerson = personName.trim()
         require(userId.isNotBlank()) { "Please sign in first" }
         require(cleanPerson.isNotBlank()) { "Enter the person's name" }
@@ -2459,7 +2460,7 @@ class FinscheRepository @Inject constructor(
         splitMethod: SplitMethod = SplitMethod.EQUAL_SELECTED,
         customSharesByName: Map<String, Double> = emptyMap(),
         dueDate: LocalDate? = null
-    ): Result<Unit> = runCatching {
+    ): Result<Unit> = suspendRunCatching {
         require(amount > 0) { "Amount must be greater than zero" }
         val cleanFriends = friendNames.map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
         require(cleanFriends.isNotEmpty()) { "At least one participant is required" }
@@ -2705,7 +2706,7 @@ class FinscheRepository @Inject constructor(
         val client = supabaseClient ?: return Result.failure(
             IllegalStateException("Supabase is not configured. Add SUPABASE_URL and SUPABASE_ANON_KEY to local.properties.")
         )
-        return runCatching {
+        return suspendRunCatching {
             // Lightweight connectivity check against user's profile under RLS
             client.postgrest["profiles"].select { limit(1) }
             val now = System.currentTimeMillis()

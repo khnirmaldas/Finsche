@@ -305,7 +305,7 @@ internal fun LendOweInsightsView(
     val repaidAmount = if (isLentTab) state.totalRepaidToMe else state.totalRepaidByMe
     val pendingAmount = if (isLentTab) state.lendOweDashboard.willReceiveTotal else state.lendOweDashboard.needToPayTotal
     val peopleCount = if (isLentTab) state.lendOweDashboard.willReceivePeopleCount else state.lendOweDashboard.needToPayPeopleCount
-    val accent = if (isLentTab) FinscheTealDark else FinscheExpense
+    val accent = if (isLentTab) FinscheAdaptiveColors.tealText else FinscheAdaptiveColors.orangeText
     val progress = if (totalAmount > 0.004) (repaidAmount / totalAmount).toFloat().coerceIn(0f, 1f) else 0f
 
     Column(modifier = Modifier.fillMaxSize().background(Color.Transparent)) {
@@ -405,7 +405,7 @@ internal fun LendOweInsightsView(
                             SmallStatCol(
                                 if (isLentTab) "Already Received" else "Already Repaid",
                                 CurrencyFormatter.format(repaidAmount, currencySymbol),
-                                FinscheTealDark
+                                FinscheAdaptiveColors.tealText
                             )
                             SmallStatCol(
                                 if (isLentTab) "Still Pending" else "Pending to Repay",
@@ -439,8 +439,8 @@ internal fun LendOweInsightsView(
             } else {
                 items(filteredItems, key = { it.groupExpenseId }) { item ->
                     val statusColor = when (item.status) {
-                        LendOweStatus.SETTLED -> FinscheTealDark
-                        LendOweStatus.PARTIALLY_PAID -> Color(0xFFF59E0B)
+                        LendOweStatus.SETTLED -> FinscheAdaptiveColors.tealText
+                        LendOweStatus.PARTIALLY_PAID -> FinscheAdaptiveColors.warningText
                         LendOweStatus.PENDING -> accent
                     }
                     val matchingAgg = state.personAggregates.firstOrNull {
@@ -632,7 +632,7 @@ internal fun PersonSettlementDetailView(
                             TextButton(onClick = { settleTarget = item }) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp), tint = FinscheTealDark)
                                 Spacer(Modifier.width(6.dp))
-                                Text("Mark as Settled / Record Repayment", color = FinscheTealDark, fontWeight = FontWeight.Bold)
+                                Text("Mark as Settled / Record Repayment", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -789,7 +789,7 @@ fun SplitPaymentsInsightsView(
                                     text = CurrencyFormatter.format(splitDashboard.totalPending, currencySymbol),
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (splitDashboard.hasPending) FinschePurplePrimary else FinscheTealDark
+                                    color = if (splitDashboard.hasPending) FinscheAdaptiveColors.violetAccent else FinscheAdaptiveColors.tealText
                                 )
                             }
                             Surface(
@@ -804,7 +804,7 @@ fun SplitPaymentsInsightsView(
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (splitDashboard.hasPending) FinschePurplePrimary else FinscheTealDark,
+                                    color = if (splitDashboard.hasPending) FinscheAdaptiveColors.violetAccent else FinscheAdaptiveColors.tealText,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -823,7 +823,7 @@ fun SplitPaymentsInsightsView(
                             SmallStatCol(
                                 "Pending",
                                 CurrencyFormatter.format(splitDashboard.totalPending, currencySymbol),
-                                if (splitDashboard.hasPending) FinschePurplePrimary else FinscheTealDark
+                                if (splitDashboard.hasPending) FinscheAdaptiveColors.violetAccent else FinscheAdaptiveColors.tealText
                             )
                         }
 
@@ -860,9 +860,9 @@ fun SplitPaymentsInsightsView(
                 items(splitDashboard.people, key = { it.personName.lowercase() }) { person ->
                     val isExpanded = person.personName in expandedPeople
                     val accent = when (person.status) {
-                        LendOweStatus.SETTLED -> FinscheTealDark
-                        LendOweStatus.PARTIALLY_PAID -> Color(0xFFF59E0B)
-                        LendOweStatus.PENDING -> FinschePurplePrimary
+                        LendOweStatus.SETTLED -> FinscheAdaptiveColors.tealText
+                        LendOweStatus.PARTIALLY_PAID -> FinscheAdaptiveColors.warningText
+                        LendOweStatus.PENDING -> FinscheAdaptiveColors.violetAccent
                     }
                     val chevronRot by animateFloatAsState(
                         targetValue = if (isExpanded) 180f else 0f,
@@ -942,13 +942,13 @@ fun SplitPaymentsInsightsView(
                                         .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    HorizontalDivider(color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.55f))
+                                    HorizontalDivider(color = FinscheAdaptiveColors.cardBorder)
 
                                     person.expenses.forEach { exp ->
                                         val expAccent = when (exp.status) {
-                                            LendOweStatus.SETTLED -> FinscheTealDark
-                                            LendOweStatus.PARTIALLY_PAID -> Color(0xFFF59E0B)
-                                            LendOweStatus.PENDING -> FinschePurplePrimary
+                                            LendOweStatus.SETTLED -> FinscheAdaptiveColors.tealText
+                                            LendOweStatus.PARTIALLY_PAID -> FinscheAdaptiveColors.warningText
+                                            LendOweStatus.PENDING -> FinscheAdaptiveColors.violetAccent
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
@@ -1002,7 +1002,7 @@ fun SplitPaymentsInsightsView(
                                                         ) {
                                                             Text(
                                                                 text = "Record",
-                                                                color = FinscheTealDark,
+                                                                color = FinscheAdaptiveColors.tealText,
                                                                 fontSize = 10.5.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1032,11 +1032,11 @@ fun SplitPaymentsInsightsView(
                                                 horizontalArrangement = Arrangement.Center,
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(Icons.Rounded.Payments, contentDescription = null, tint = FinscheTealDark, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Rounded.Payments, contentDescription = null, tint = FinscheAdaptiveColors.tealText, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
                                                     text = "Record Payment from ${person.personName}",
-                                                    color = FinscheTealDark,
+                                                    color = FinscheAdaptiveColors.tealText,
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
@@ -1201,7 +1201,7 @@ internal fun EventFinancialReportView(
                                 if (b.remaining >= 0) FinscheTealDark else FinscheExpense
                             )
                         }
-                        HorizontalDivider(color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.5f))
+                        HorizontalDivider(color = FinscheAdaptiveColors.cardBorder)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             SmallStatCol("My Allocation", CurrencyFormatter.format(b.personalAllocated, currencySymbol))
                             SmallStatCol("My Actual", CurrencyFormatter.format(b.myPersonalSpent, currencySymbol), FinscheTealDark)

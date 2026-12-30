@@ -286,10 +286,11 @@ fun AddGroupExpenseScreen(
                     }
                 }
 
-                if (paidByMember?.isCurrentUser == false) {
+                val payerBannerMember = paidByMember
+                if (payerBannerMember != null && !payerBannerMember.isCurrentUser) {
                     Surface(color = FinscheAdaptiveColors.blueSoft, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Since ${paidByMember!!.displayName} paid, your share is tracked as a payable liability — your available balance won't drop until settled.",
+                            "Since ${payerBannerMember.displayName} paid, your share is tracked as a payable liability — your available balance won't drop until settled.",
                             style = MaterialTheme.typography.bodySmall,
                             color = FinscheAdaptiveColors.heading,
                             modifier = Modifier.padding(12.dp)
@@ -377,7 +378,7 @@ fun AddGroupExpenseScreen(
                                         Text(
                                             CurrencyFormatter.format(it, prefs.currencySymbol),
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = FinscheTealDark,
+                                            color = FinscheAdaptiveColors.tealText,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(end = 8.dp)
                                         )
@@ -417,7 +418,7 @@ fun AddGroupExpenseScreen(
                             description.isBlank() -> localError = "Enter a description"
                             payer == null -> localError = "Select who paid"
                             expenseScope == ExpenseScope.GROUP && selectedMembers.isEmpty() -> localError = "Select at least one participant"
-                            isEditMode && editExpenseId != null -> viewModel.updateGroupExpense(
+                            editExpenseId != null -> viewModel.updateGroupExpense(
                                 expenseId = editExpenseId,
                                 paidByMember = payer,
                                 categoryName = selectedCategory,

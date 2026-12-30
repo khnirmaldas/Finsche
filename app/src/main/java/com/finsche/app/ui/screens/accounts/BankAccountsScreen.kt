@@ -55,7 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.finsche.app.core.theme.FinscheBackground
 import com.finsche.app.core.theme.FinscheExpense
-import com.finsche.app.core.theme.FinscheNavy
+import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheTeal
 import com.finsche.app.core.theme.FinscheTealDark
 import com.finsche.app.core.theme.FinscheTealSoft
@@ -94,7 +94,7 @@ fun BankAccountsScreen(
                     editingAccount = null
                     showForm = true
                 },
-                containerColor = FinscheNavy,
+                containerColor = FinscheAdaptiveColors.heading,
                 contentColor = FinscheWhite
             ) {
                 Icon(Icons.Filled.Add, contentDescription = "Add Bank Account")
@@ -118,7 +118,7 @@ fun BankAccountsScreen(
                         Text(
                             "Finsche tracks manually entered opening balances and your recorded transactions. No external bank credentials are requested.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = FinscheNavy,
+                            color = FinscheAdaptiveColors.heading,
                             modifier = Modifier.padding(12.dp)
                         )
                     }
@@ -146,22 +146,22 @@ fun BankAccountsScreen(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(CircleShape)
-                                            .background(FinscheNavy.copy(alpha = 0.1f)),
+                                            .background(FinscheAdaptiveColors.heading.copy(alpha = 0.1f)),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = FinscheNavy)
+                                        Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = FinscheAdaptiveColors.heading)
                                     }
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(acc.bankName, style = MaterialTheme.typography.titleMedium, color = FinscheNavy)
+                                            Text(acc.bankName, style = MaterialTheme.typography.titleMedium, color = FinscheAdaptiveColors.heading)
                                             if (acc.isPrimary) {
                                                 Spacer(Modifier.width(6.dp))
                                                 Surface(color = FinscheTealSoft, shape = RoundedCornerShape(8.dp)) {
                                                     Text(
                                                         "Primary",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = FinscheTealDark,
+                                                        color = FinscheAdaptiveColors.tealText,
                                                         fontWeight = FontWeight.Bold,
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                     )
@@ -192,7 +192,7 @@ fun BankAccountsScreen(
                                         Text(
                                             CurrencyFormatter.format(acc.currentBalance, prefs.currencySymbol),
                                             style = MaterialTheme.typography.titleLarge,
-                                            color = FinscheNavy,
+                                            color = FinscheAdaptiveColors.heading,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -200,7 +200,7 @@ fun BankAccountsScreen(
                                         editingAccount = acc
                                         showForm = true
                                     }) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Edit account", tint = FinscheNavy)
+                                        Icon(Icons.Filled.Edit, contentDescription = "Edit account", tint = FinscheAdaptiveColors.heading)
                                     }
                                     IconButton(onClick = { deletingAccount = acc }) {
                                         Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete account", tint = FinscheExpense)
@@ -279,7 +279,7 @@ fun BankAccountsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { historyAccount = null }) {
-                    Text("Close", color = FinscheNavy, fontWeight = FontWeight.Bold)
+                    Text("Close", color = FinscheAdaptiveColors.heading, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -370,7 +370,7 @@ private fun BankAccountFormDialog(
                     onSave(bankName, holder, type, last4, bal, isPrimary)
                 }
             }) {
-                Text("Save", color = FinscheNavy, fontWeight = FontWeight.Bold)
+                Text("Save", color = FinscheAdaptiveColors.heading, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

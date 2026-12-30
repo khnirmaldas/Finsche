@@ -126,18 +126,21 @@ private object AddTxColors {
     val Card: Color
         @Composable get() = LocalLiquidGlassTokens.current.mediumFillTop
     val Secondary: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xA6EAF0FB)
-    val PurplePrimary = FinschePurpleVibrant
-    val PurpleGradStart = FinschePurplePrimary
-    val PurpleGradEnd = FinscheRoyalIndigo
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF22242A) else Color(0xA6EAF0FB)
+    val PurplePrimary: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA855F7) else FinschePurpleVibrant
+    val PurpleGradStart: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA855F7) else FinschePurplePrimary
+    val PurpleGradEnd: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFEC4899) else FinscheRoyalIndigo
     val OnAccent = Color(0xFFFFFFFF)
     val Green: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else Color(0xFF10B981)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF62E6B5) else Color(0xFF10B981)
     val GreenDark: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF28A482) else FinscheTealDark
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF38D9D6) else FinscheTealDark
     val GreenText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else FinscheTealDark
-    val GreenOn = Color(0xFF042216)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF62E6B5) else FinscheTealDark
+    val GreenOn = Color(0xFF0A1F18)
     val TextPrimary: Color
         @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextPrimary else FinscheTextPrimary
     val TextSecondary: Color
@@ -145,7 +148,7 @@ private object AddTxColors {
     val Border: Color
         @Composable get() = LocalLiquidGlassTokens.current.borderSubtle
     val Error: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheExpenseDark else FinscheExpense
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFFB7185) else FinscheExpense
 }
 
 private enum class AddTxTab(val label: String, val icon: ImageVector) {

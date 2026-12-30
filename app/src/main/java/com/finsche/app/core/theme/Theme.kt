@@ -119,29 +119,29 @@ private val LightGlassTokens = LiquidGlassTokens(
 
 private val DarkGlassTokens = LiquidGlassTokens(
     isDark = true,
-    canvasBase = Color(0xFF080B12),
-    canvasAmbientTop = Color(0xFF1A2A4D),
-    canvasAmbientBottom = Color(0xFF0F3530),
-    canvasAmbientAccent = Color(0xFF281C4C),
-    subtleFillTop = Color(0x24FFFFFF),
-    subtleFillBottom = Color(0x12FFFFFF),
-    mediumFillTop = Color(0x30242C44),
-    mediumFillBottom = Color(0x1E151B2B),
-    strongFillTop = Color(0xF2151B2B),
-    strongFillBottom = Color(0xEB0F1422),
-    navFillTop = Color(0xE01A2134),
-    navFillBottom = Color(0xD1111624),
-    borderTopLeft = Color(0x47FFFFFF),
-    borderBottomRight = Color(0x14FFFFFF),
-    borderSubtle = Color(0x24FFFFFF),
-    specularHighlight = Color(0x2BFFFFFF),
-    innerGlow = Color(0x1AFFFFFF),
-    shadowAmbient = Color(0x66000000),
-    shadowSpot = Color(0x55000000),
-    inputFill = Color(0x1FFFFFFF),
-    inputBorderFocused = Color(0xFF9380FA),
-    divider = Color(0x24FFFFFF),
-    ambientBlurDp = 72.dp
+    canvasBase = FinscheDarkBg,                // #101114
+    canvasAmbientTop = Color(0xFF2A1940),      // Subtle purple ambient glow
+    canvasAmbientBottom = Color(0xFF102A2E),   // Subtle cyan-mint ambient glow
+    canvasAmbientAccent = Color(0xFF2D1628),   // Subtle pink ambient glow
+    subtleFillTop = Color(0xF01B1D21),         // #1B1D21 card layer
+    subtleFillBottom = Color(0xE0151619),      // #151619 secondary depth
+    mediumFillTop = Color(0xF51B1D21),         // #1B1D21 primary card
+    mediumFillBottom = Color(0xEC18191D),
+    strongFillTop = Color(0xFA22242A),         // #22242A elevated sheet/dialog
+    strongFillBottom = Color(0xF51B1D21),
+    navFillTop = Color(0xF517181C),            // #17181C bottom navigation
+    navFillBottom = Color(0xEC141518),
+    borderTopLeft = Color(0x2EFFFFFF),         // Fine crisp top-left glass rim
+    borderBottomRight = Color(0x0DFFFFFF),
+    borderSubtle = Color(0x1CFFFFFF),
+    specularHighlight = Color(0x1AFFFFFF),
+    innerGlow = Color(0x12FFFFFF),
+    shadowAmbient = Color(0x73000000),
+    shadowSpot = Color(0x5C000000),
+    inputFill = FinscheDarkInputBg,            // #252730
+    inputBorderFocused = FinscheDarkPurple,    // #A855F7
+    divider = Color(0x1AFFFFFF),
+    ambientBlurDp = 84.dp
 )
 
 val LocalLiquidGlassTokens = compositionLocalOf { LightGlassTokens }
@@ -157,56 +157,74 @@ object FinscheAdaptiveColors {
     val mutedText: Color
         @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextMuted else FinscheTextMuted
 
+    val disabledText: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextDisabled else Color(0xFF9BA4B5)
+
+    val placeholderText: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkTextPlaceholder else FinscheTextMuted
+
     val tealSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2942C59B) else FinscheTealSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2462E6B5) else FinscheTealSoft
 
     val tealText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheTeal else FinscheTealDark
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkMint else FinscheTealDark
 
     val expenseSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2EFD6B78) else FinscheExpenseSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24EC4899) else FinscheExpenseSoft
 
     val expenseText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheExpenseDark else FinscheExpense
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkCoralPink else FinscheExpense
 
     val blueSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x294E82C6) else FinscheBlueSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x245798F7) else FinscheBlueSoft
+
+    val cyanSoft: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2438D9D6) else Color(0xFFE0F7F7)
+
+    val cyanText: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkCyan else Color(0xFF0E9F9C)
+
+    val orangeSoft: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFAD42) else FinscheWarningSoft
+
+    val orangeText: Color
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkOrange else FinscheWarning
 
     val indigoSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x29636EF2) else FinscheIndigoSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24A855F7) else FinscheIndigoSoft
 
     val purpleSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2B7B5CF6) else FinschePurpleSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24A855F7) else FinschePurpleSoft
 
     val violetSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x297B5CF6) else FinscheVioletSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24A855F7) else FinscheVioletSoft
 
     val violetAccent: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFA997FC) else FinschePurpleVibrant
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkPurple else FinschePurpleVibrant
 
     val indigoAccent: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF9380FA) else FinschePurplePrimary
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFFC084FC) else FinschePurplePrimary
 
     val positiveText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0xFF39D9A4) else FinschePositiveGreen
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkMint else FinschePositiveGreen
 
     val positiveSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x262ED49A) else Color(0xFFE6F8F1)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x2262E6B5) else Color(0xFFE6F8F1)
 
     val lavenderChip: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xB8EEF1FA)
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkSurfaceVariant else Color(0xB8EEF1FA)
 
     val cardBorder: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x29FFFFFF) else Color(0xA6D5DDEC)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x1CFFFFFF) else Color(0xA6D5DDEC)
 
     val warningSoft: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x29F5B942) else FinscheWarningSoft
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24F6CB62) else FinscheWarningSoft
 
     val warningText: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheWarningDark else FinscheWarning
+        @Composable get() = if (LocalFinscheDarkTheme.current) FinscheDarkYellow else FinscheWarning
 
     val chartTrack: Color
-        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x24FFFFFF) else Color(0xFFDDE3F0)
+        @Composable get() = if (LocalFinscheDarkTheme.current) Color(0x1FFFFFFF) else Color(0xFFDDE3F0)
 }
 
 private val LightColors = lightColorScheme(
@@ -236,23 +254,28 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF9380FA),
-    onPrimary = FinscheNavyDeep,
-    primaryContainer = Color(0xFF262A4C),
+    primary = FinscheDarkPurple,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF2B2138),
     onPrimaryContainer = FinscheDarkTextPrimary,
-    secondary = FinscheTeal,
-    onSecondary = Color(0xFF062118),
-    tertiary = FinscheBlue,
-    onTertiary = FinscheDarkTextPrimary,
-    background = FinscheDarkBg,
-    onBackground = FinscheDarkTextPrimary,
-    surface = Color(0xFF141824),
-    onSurface = FinscheDarkTextPrimary,
-    surfaceVariant = Color(0xFF1D2436),
-    onSurfaceVariant = FinscheDarkTextSecondary,
-    outline = Color(0x33FFFFFF),
-    error = FinscheExpenseDark,
-    onError = Color(0xFF22070A)
+    secondary = FinscheDarkMint,
+    onSecondary = Color(0xFF0A1F18),
+    secondaryContainer = Color(0xFF172B24),
+    onSecondaryContainer = FinscheDarkMint,
+    tertiary = FinscheDarkCyan,
+    onTertiary = Color(0xFF082223),
+    tertiaryContainer = Color(0xFF15292B),
+    onTertiaryContainer = FinscheDarkCyan,
+    background = FinscheDarkBg,                // #101114
+    onBackground = FinscheDarkTextPrimary,     // #F5F5F7
+    surface = FinscheDeepSurface,              // #1B1D21
+    onSurface = FinscheDarkTextPrimary,        // #F5F5F7
+    surfaceVariant = FinscheDarkSurfaceVariant,// #22242A
+    onSurfaceVariant = FinscheDarkTextSecondary,// #B5B7C0
+    outline = FinscheDarkBorder,               // #2C2F38
+    outlineVariant = Color(0x1CFFFFFF),
+    error = FinscheDarkCoralPink,
+    onError = Color(0xFF240710)
 )
 
 val FinscheShapes = Shapes(

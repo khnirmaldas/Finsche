@@ -54,16 +54,10 @@ import com.finsche.app.ui.screens.home.HomeScreen
 import com.finsche.app.ui.screens.insights.InsightsScreen
 import com.finsche.app.ui.screens.insights.InsightsViewModel
 import com.finsche.app.ui.screens.insights.SplitPaymentsStandaloneScreen
-import com.finsche.app.ui.screens.profile.CustomiseHomeScreen
 import com.finsche.app.ui.screens.profile.MyMoneyScreen
 import com.finsche.app.ui.screens.profile.ProfileScreen
 import com.finsche.app.ui.screens.profile.ProfileViewModel
 import com.finsche.app.ui.screens.recurring.RecurringScreen
-import com.finsche.app.ui.screens.transactions.AddExpenseScreen
-import com.finsche.app.ui.screens.transactions.AddIncomeScreen
-import com.finsche.app.ui.screens.transactions.AddOption
-import com.finsche.app.ui.screens.transactions.AddSavingTransferScreen
-import com.finsche.app.ui.screens.transactions.AddTransactionBottomSheet
 import com.finsche.app.ui.screens.transactions.AddTransactionScreen
 import com.finsche.app.ui.screens.transactions.TransactionsScreen
 
@@ -91,7 +85,6 @@ fun FinscheNavHost(
     val insightsViewModel: InsightsViewModel = hiltViewModel()
     val profileViewModel: ProfileViewModel = hiltViewModel()
 
-    var showAddSheet by remember { mutableStateOf(false) }
     var wentToBackground by remember { mutableStateOf(false) }
     val showBottomBar = currentRoute in setOf("home", "budget", "insights", "profile")
     val latestRoute by rememberUpdatedState(currentRoute)
@@ -279,13 +272,6 @@ fun FinscheNavHost(
                 )
             }
 
-            composable("customise_home") {
-                CustomiseHomeScreen(
-                        viewModel = profileViewModel,
-                        onBack = { navController.popBackStack() }
-                )
-            }
-
             composable(
                     route = "transactions?tab={tab}&filter={filter}",
                     arguments = listOf(
@@ -333,30 +319,6 @@ fun FinscheNavHost(
                         initialTabName = tab,
                         editTransactionId = editTxId,
                         editGroupExpenseId = editGroupId
-                )
-            }
-
-            composable("add_expense") {
-                AddExpenseScreen(
-                        viewModel = financeViewModel,
-                        onBack = { navController.popBackStack() },
-                        onOpenBankAccounts = { navController.navigate("bank_accounts") }
-                )
-            }
-
-            composable("add_income") {
-                AddIncomeScreen(
-                        viewModel = financeViewModel,
-                        onBack = { navController.popBackStack() },
-                        onOpenBankAccounts = { navController.navigate("bank_accounts") }
-                )
-            }
-
-            composable("add_saving_transfer") {
-                AddSavingTransferScreen(
-                        viewModel = financeViewModel,
-                        onBack = { navController.popBackStack() },
-                        onOpenBankAccounts = { navController.navigate("bank_accounts") }
                 )
             }
 
@@ -455,19 +417,5 @@ fun FinscheNavHost(
             }
         }
     }
-    }
-
-    if (showAddSheet) {
-        AddTransactionBottomSheet(
-                onDismiss = { showAddSheet = false },
-                onSelect = { option ->
-                    showAddSheet = false
-                    when (option) {
-                        AddOption.EXPENSE -> navController.navigate("add_expense")
-                        AddOption.INCOME -> navController.navigate("add_income")
-                        AddOption.SAVING_TRANSFER -> navController.navigate("add_saving_transfer")
-                    }
-                }
-        )
     }
 }

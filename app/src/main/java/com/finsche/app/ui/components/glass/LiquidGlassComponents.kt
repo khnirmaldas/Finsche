@@ -81,6 +81,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finsche.app.core.theme.FinscheAdaptiveColors
 import com.finsche.app.core.theme.FinscheBlue
+import com.finsche.app.core.theme.FinscheDarkCyan
+import com.finsche.app.core.theme.FinscheDarkMint
+import com.finsche.app.core.theme.FinscheDarkPink
+import com.finsche.app.core.theme.FinscheDarkPurple
 import com.finsche.app.core.theme.FinscheExpense
 import com.finsche.app.core.theme.FinschePurplePrimary
 import com.finsche.app.core.theme.FinschePurpleVibrant
@@ -398,23 +402,30 @@ fun GlassButton(
                 FinscheAdaptiveColors.mutedText.copy(alpha = 0.22f)
             )
         )
-        style == GlassButtonStyle.Primary -> Brush.linearGradient(
-            listOf(FinschePurplePrimary, FinschePurpleVibrant, FinscheRoyalIndigo)
-        )
-        style == GlassButtonStyle.Teal -> Brush.linearGradient(
-            listOf(FinscheTeal, Color(0xFF28A482))
-        )
-        style == GlassButtonStyle.Destructive -> Brush.linearGradient(
-            listOf(FinscheExpense, Color(0xFFBF3642))
-        )
+        style == GlassButtonStyle.Primary -> if (tokens.isDark) {
+            Brush.linearGradient(listOf(FinscheDarkPurple, Color(0xFF8B5CF6), FinscheDarkPink))
+        } else {
+            Brush.linearGradient(listOf(FinschePurplePrimary, FinschePurpleVibrant, FinscheRoyalIndigo))
+        }
+        style == GlassButtonStyle.Teal -> if (tokens.isDark) {
+            Brush.linearGradient(listOf(FinscheDarkMint, FinscheDarkCyan))
+        } else {
+            Brush.linearGradient(listOf(FinscheTeal, Color(0xFF28A482)))
+        }
+        style == GlassButtonStyle.Destructive -> if (tokens.isDark) {
+            Brush.linearGradient(listOf(Color(0xFFFB7185), FinscheDarkPink))
+        } else {
+            Brush.linearGradient(listOf(FinscheExpense, Color(0xFFBF3642)))
+        }
         else -> Brush.verticalGradient(
             listOf(tokens.mediumFillTop, tokens.mediumFillBottom)
         )
     }
 
     val contentColor = when {
-        !enabled -> FinscheAdaptiveColors.mutedText
+        !enabled -> FinscheAdaptiveColors.disabledText
         style == GlassButtonStyle.Secondary -> FinscheAdaptiveColors.heading
+        style == GlassButtonStyle.Teal && tokens.isDark -> Color(0xFF0A1F18)
         else -> FinscheWhite
     }
 
@@ -844,7 +855,7 @@ fun GlassTextField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = FinscheAdaptiveColors.heading,
             unfocusedTextColor = FinscheAdaptiveColors.heading,
-            disabledTextColor = FinscheAdaptiveColors.mutedText,
+            disabledTextColor = FinscheAdaptiveColors.disabledText,
             focusedContainerColor = tokens.inputFill,
             unfocusedContainerColor = tokens.inputFill,
             disabledContainerColor = tokens.inputFill.copy(alpha = 0.5f),
@@ -852,8 +863,8 @@ fun GlassTextField(
             unfocusedBorderColor = tokens.borderSubtle,
             focusedLabelColor = tokens.inputBorderFocused,
             unfocusedLabelColor = FinscheAdaptiveColors.subText,
-            focusedPlaceholderColor = FinscheAdaptiveColors.mutedText,
-            unfocusedPlaceholderColor = FinscheAdaptiveColors.mutedText,
+            focusedPlaceholderColor = FinscheAdaptiveColors.placeholderText,
+            unfocusedPlaceholderColor = FinscheAdaptiveColors.placeholderText,
             focusedLeadingIconColor = tokens.inputBorderFocused,
             unfocusedLeadingIconColor = FinscheAdaptiveColors.mutedText,
             focusedTrailingIconColor = FinscheAdaptiveColors.subText,

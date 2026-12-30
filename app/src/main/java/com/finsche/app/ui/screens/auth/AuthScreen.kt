@@ -74,6 +74,7 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
+import com.finsche.app.BuildConfig
 import com.finsche.app.R
 import com.finsche.app.core.supabase.SupabaseConfig
 import com.finsche.app.core.theme.FinscheAdaptiveColors
@@ -222,7 +223,7 @@ fun AuthScreen(
                 // Google OAuth button
                 GlassCard(
                     onClick = {
-                        if (state.isLoading || isGoogleSignInInProgress) return@GlassCard
+                        if (state.isLoading || state.isCooldownActive || isGoogleSignInInProgress) return@GlassCard
                         if (!viewModel.isGoogleOAuthAvailable) {
                             val reason = when {
                                 !SupabaseConfig.isConfigured ->
@@ -232,7 +233,9 @@ fun AuthScreen(
                                 else ->
                                     "GOOGLE_WEB_CLIENT_ID must end with .apps.googleusercontent.com."
                             }
-                            Log.w(GOOGLE_AUTH_LOG_TAG, "stage=config_check failed reason=$reason")
+                            if (BuildConfig.DEBUG) {
+                                Log.w(GOOGLE_AUTH_LOG_TAG, "stage=config_check failed reason=$reason")
+                            }
                             viewModel.showError(
                                 "Google OAuth config error: $reason Use Email sign-in for now."
                             )
@@ -243,10 +246,12 @@ fun AuthScreen(
                                 try {
                                     viewModel.clearMessages()
                                     val activityContext = context.findActivity() ?: context
-                                    Log.d(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=request_start hasActivity=${activityContext is Activity} filterByAuthorizedAccounts=false autoSelect=false hasNonce=false"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=request_start hasActivity=${activityContext is Activity} filterByAuthorizedAccounts=false autoSelect=false hasNonce=false"
+                                        )
+                                    }
                                     val credManager = CredentialManager.create(activityContext)
                                     val option = GetGoogleIdOption.Builder()
                                         .setFilterByAuthorizedAccounts(false)
@@ -258,16 +263,20 @@ fun AuthScreen(
                                     stage = "get_credential"
                                     val result = credManager.getCredential(activityContext, request)
                                     stage = "parse_token"
-                                    Log.d(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=credential_received type=${result.credential.type}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=credential_received type=${result.credential.type}"
+                                        )
+                                    }
                                     val googleCred = GoogleIdTokenCredential.createFrom(result.credential.data)
                                     stage = "supabase_exchange"
-                                    Log.d(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=supabase_exchange_start hasDisplayName=${!googleCred.displayName.isNullOrBlank()} hasId=${googleCred.id.isNotBlank()}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=supabase_exchange_start hasDisplayName=${!googleCred.displayName.isNullOrBlank()} hasId=${googleCred.id.isNotBlank()}"
+                                        )
+                                    }
                                     viewModel.signInWithGoogleToken(
                                         idToken = googleCred.idToken,
                                         displayName = googleCred.displayName,
@@ -276,63 +285,81 @@ fun AuthScreen(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: GetCredentialCancellationException) {
-                                    Log.w(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
+                                        )
+                                    }
                                     viewModel.showError("Google Sign-In was cancelled.")
                                 } catch (e: NoCredentialException) {
-                                    Log.w(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
+                                        )
+                                    }
                                     viewModel.showError(
                                         "No Google credentials available. If the account picker did not appear, verify that package com.finsche.app and this build's SHA-1 are registered as an Android OAuth 2.0 client in Google Cloud Console (check Logcat tag Auth for code [28444])."
                                     )
                                 } catch (e: GetCredentialProviderConfigurationException) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
+                                        )
+                                    }
                                     viewModel.showError(
                                         "Google Sign-In provider is not configured on this device. Ensure Google Play Services is up to date."
                                     )
                                 } catch (e: GetCredentialUnsupportedException) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
+                                        )
+                                    }
                                     viewModel.showError("Google Sign-In is not supported on this device.")
                                 } catch (e: GetCredentialInterruptedException) {
-                                    Log.w(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
+                                        )
+                                    }
                                     viewModel.showError("Google Sign-In was interrupted. Please try again.")
                                 } catch (e: GetCredentialUnknownException) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
-                                    viewModel.showError(e.message ?: "Google Sign-In failed unexpectedly.")
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type}"
+                                        )
+                                    }
+                                    viewModel.showError("Google Sign-In failed unexpectedly. Please try again.")
                                 } catch (e: GetCredentialException) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} type=${e.type} message=${e.message}"
-                                    )
-                                    viewModel.showError(e.message ?: "Google Sign-In failed.")
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name} type=${e.type}"
+                                        )
+                                    }
+                                    viewModel.showError("Google Sign-In could not be completed. Please try again.")
                                 } catch (e: GoogleIdTokenParsingException) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} message=${e.message}"
-                                    )
-                                    viewModel.showError("Received an invalid Google ID token response.")
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name}"
+                                        )
+                                    }
+                                    viewModel.showError("Received an invalid Google Sign-In response.")
                                 } catch (e: Exception) {
-                                    Log.e(
-                                        GOOGLE_AUTH_LOG_TAG,
-                                        "stage=$stage exception=${e::class.java.name} message=${e.message}"
-                                    )
-                                    viewModel.showError(e.message ?: "Google Sign-In failed.")
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            GOOGLE_AUTH_LOG_TAG,
+                                            "stage=$stage exception=${e::class.java.name}"
+                                        )
+                                    }
+                                    viewModel.showError("Google Sign-In failed. Please try again.")
                                 } finally {
                                     isGoogleSignInInProgress = false
                                 }
@@ -354,7 +381,7 @@ fun AuthScreen(
                         Text("G", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF4285F4))
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            "Continue with Google",
+                            if (state.isCooldownActive) "Retry in ${state.cooldownSecondsRemaining}s" else "Continue with Google",
                             style = MaterialTheme.typography.labelLarge,
                             color = FinscheAdaptiveColors.heading
                         )
@@ -467,12 +494,22 @@ fun AuthScreen(
                                 }
                             }
                         } else {
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Minimum 8 characters with letters and numbers",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = FinscheAdaptiveColors.mutedText
+                            )
+                            Spacer(Modifier.height(12.dp))
                         }
 
                         PrimaryGradientButton(
-                            text = if (isCreateAccount) "Create Account" else "Sign In",
-                            enabled = !state.isLoading,
+                            text = when {
+                                state.isCooldownActive -> "Retry in ${state.cooldownSecondsRemaining}s"
+                                isCreateAccount -> "Create Account"
+                                else -> "Sign In"
+                            },
+                            enabled = !state.isLoading && !state.isCooldownActive,
                             onClick = {
                                 if (isCreateAccount) {
                                     viewModel.signUpWithEmail(fullName, email, password)
@@ -574,11 +611,18 @@ fun AuthScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.sendPasswordReset(resetEmail)
-                    showForgotDialog = false
-                }) {
-                    Text("Send Link", color = FinscheAdaptiveColors.indigoAccent, fontWeight = FontWeight.Bold)
+                TextButton(
+                    enabled = !state.isLoading && !state.isCooldownActive,
+                    onClick = {
+                        viewModel.sendPasswordReset(resetEmail)
+                        showForgotDialog = false
+                    }
+                ) {
+                    Text(
+                        if (state.isCooldownActive) "Wait ${state.cooldownSecondsRemaining}s" else "Send Link",
+                        color = FinscheAdaptiveColors.indigoAccent,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {

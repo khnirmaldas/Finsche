@@ -1,8 +1,13 @@
 package com.finsche.app.data.repository
 
 import android.util.Patterns
+import com.finsche.app.BuildConfig
+import com.finsche.app.core.security.AuthUnavailableException
+import com.finsche.app.core.security.AuthValidationException
+import com.finsche.app.core.security.PasswordPolicy
 import com.finsche.app.core.security.UserPreferences
 import com.finsche.app.core.supabase.SupabaseConfig
+import com.finsche.app.core.util.suspendRunCatching
 import com.finsche.app.data.local.ProfileDao
 import com.finsche.app.data.local.ProfileEntity
 import io.github.jan.supabase.SupabaseClient
@@ -25,35 +30,39 @@ class AuthRepository @Inject constructor(
 ) {
     val isSupabaseConfigured: Boolean get() = supabaseClient != null
 
+    /** Offline LOCAL fallback is strictly forbidden in release builds. */
+    val isLocalDevAuthAllowed: Boolean get() = BuildConfig.DEBUG && supabaseClient == null
+
     suspend fun currentUserId(): String = userPreferences.preferences.first().currentUserId
 
     suspend fun signInWithEmail(email: String, password: String): Result<String> {
         val cleanEmail = email.trim().lowercase()
         if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address"))
+            return Result.failure(AuthValidationException("Enter a valid email address."))
         }
-        if (password.length < 6) {
-            return Result.failure(IllegalArgumentException("Password must be at least 6 characters"))
+        if (password.isBlank()) {
+            return Result.failure(AuthValidationException("Enter your password."))
         }
 
         val client = supabaseClient
         return if (client != null) {
-            runCatching {
+            suspendRunCatching {
                 client.auth.signInWith(Email) {
                     this.email = cleanEmail
                     this.password = password
                 }
                 val user = client.auth.currentUserOrNull()
-                    ?: throw IllegalStateException("Authentication succeeded but no user returned")
+                    ?: throw AuthUnavailableException()
                 val name = user.userMetadata?.get("full_name")?.toString()?.trim('"')
                     ?.takeIf { it.isNotBlank() }
                     ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
                 ensureLocalProfile(user.id, name, cleanEmail, "SUPABASE")
                 user.id
             }
-        } else {
-            runCatching {
-                val deterministicId = UUID.nameUUIDFromBytes("finsche:$cleanEmail".toByteArray()).toString()
+        } else if (BuildConfig.DEBUG) {
+            // Debug-only offline dev fallback (never reachable in release builds)
+            suspendRunCatching {
+                val deterministicId = UUID.nameUUIDFromBytes("finsche-dev:$cleanEmail".toByteArray()).toString()
                 val existing = profileDao.getProfile(deterministicId)
                 val name = existing?.fullName?.takeIf { it.isNotBlank() }
                     ?: cleanEmail.substringBefore("@").replace(".", " ")
@@ -62,6 +71,8 @@ class AuthRepository @Inject constructor(
                 ensureLocalProfile(deterministicId, name, cleanEmail, "LOCAL")
                 deterministicId
             }
+        } else {
+            Result.failure(AuthUnavailableException())
         }
     }
 
@@ -69,46 +80,54 @@ class AuthRepository @Inject constructor(
         val cleanName = fullName.trim()
         val cleanEmail = email.trim().lowercase()
         if (cleanName.length < 2) {
-            return Result.failure(IllegalArgumentException("Enter your full name"))
+            return Result.failure(AuthValidationException("Enter your full name."))
         }
         if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address"))
+            return Result.failure(AuthValidationException("Enter a valid email address."))
         }
-        if (password.length < 6) {
-            return Result.failure(IllegalArgumentException("Password must be at least 6 characters"))
+        PasswordPolicy.validateForSignUp(password)?.let { msg ->
+            return Result.failure(AuthValidationException(msg))
         }
 
         val client = supabaseClient
         return if (client != null) {
-            runCatching {
+            suspendRunCatching {
                 client.auth.signUpWith(Email) {
                     this.email = cleanEmail
                     this.password = password
                 }
                 val user = client.auth.currentUserOrNull()
-                val uid = user?.id ?: UUID.randomUUID().toString()
-                ensureLocalProfile(uid, cleanName, cleanEmail, "SUPABASE")
-                uid
+                    ?: throw AuthUnavailableException(
+                        "Account created. Please verify your email address before signing in."
+                    )
+                ensureLocalProfile(user.id, cleanName, cleanEmail, "SUPABASE")
+                user.id
             }
-        } else {
-            runCatching {
-                val uid = UUID.nameUUIDFromBytes("finsche:$cleanEmail".toByteArray()).toString()
+        } else if (BuildConfig.DEBUG) {
+            // Debug-only offline dev fallback (never reachable in release builds)
+            suspendRunCatching {
+                val uid = UUID.nameUUIDFromBytes("finsche-dev:$cleanEmail".toByteArray()).toString()
                 ensureLocalProfile(uid, cleanName, cleanEmail, "LOCAL")
                 uid
             }
+        } else {
+            Result.failure(AuthUnavailableException())
         }
     }
 
     suspend fun signInWithGoogleIdToken(idToken: String, displayName: String?, email: String?): Result<String> {
+        if (idToken.isBlank()) {
+            return Result.failure(AuthValidationException("Unable to verify Google account. Please try again."))
+        }
         val client = supabaseClient
         return if (client != null) {
-            runCatching {
+            suspendRunCatching {
                 client.auth.signInWith(IDToken) {
                     this.idToken = idToken
                     this.provider = Google
                 }
                 val user = client.auth.currentUserOrNull()
-                    ?: throw IllegalStateException("Google sign-in did not return a Supabase user")
+                    ?: throw AuthUnavailableException()
                 val resolvedEmail = user.email ?: email.orEmpty()
                 val resolvedName = displayName?.takeIf { it.isNotBlank() }
                     ?: resolvedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
@@ -116,43 +135,35 @@ class AuthRepository @Inject constructor(
                 user.id
             }
         } else {
-            Result.failure(
-                IllegalStateException(
-                    "Google OAuth requires Supabase credentials in local.properties. See supabase/README.md."
-                )
-            )
+            Result.failure(AuthUnavailableException())
         }
     }
 
     suspend fun sendPasswordReset(email: String): Result<Unit> {
         val cleanEmail = email.trim().lowercase()
         if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
-            return Result.failure(IllegalArgumentException("Enter a valid email address"))
+            return Result.failure(AuthValidationException("Enter a valid email address."))
         }
         val client = supabaseClient
         return if (client != null) {
-            runCatching {
+            suspendRunCatching {
                 client.auth.resetPasswordForEmail(cleanEmail)
             }
         } else {
-            Result.failure(
-                IllegalStateException(
-                    "Password reset emails require Supabase Auth configuration in local.properties."
-                )
-            )
+            Result.failure(AuthUnavailableException())
         }
     }
 
     suspend fun refreshSessionIfPossible(): Boolean {
-        val client = supabaseClient ?: return true
-        return runCatching {
+        val client = supabaseClient ?: return BuildConfig.DEBUG
+        return suspendRunCatching {
             client.auth.refreshCurrentSession()
             true
         }.getOrDefault(false)
     }
 
     suspend fun signOut() {
-        runCatching { supabaseClient?.auth?.signOut() }
+        suspendRunCatching { supabaseClient?.auth?.signOut() }
         userPreferences.clearSession()
     }
 

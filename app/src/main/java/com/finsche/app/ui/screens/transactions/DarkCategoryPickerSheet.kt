@@ -173,9 +173,12 @@ fun DarkCategoryPickerSheet(
         dbCategories.filter { it.parentId == null }.sortedWith(compareBy({ it.sortOrder }, { it.name }))
     }
     val childrenByParent = remember(dbCategories) {
-        dbCategories.filter { it.parentId != null }
-            .groupBy { it.parentId!! }
-            .mapValues { (_, list) -> list.sortedWith(compareBy({ it.sortOrder }, { it.name })) }
+        buildMap<String, MutableList<Category>> {
+            dbCategories.forEach { cat ->
+                val pid = cat.parentId ?: return@forEach
+                getOrPut(pid) { mutableListOf() }.add(cat)
+            }
+        }.mapValues { (_, list) -> list.sortedWith(compareBy({ it.sortOrder }, { it.name })) }
     }
 
     ModalBottomSheet(
@@ -673,7 +676,7 @@ private fun SelectCategoryContent(
                                 exit = shrinkVertically(tween(180)) + fadeOut(tween(120))
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                                    HorizontalDivider(color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.55f))
+                                    HorizontalDivider(color = FinscheAdaptiveColors.cardBorder)
                                     Spacer(Modifier.height(10.dp))
                                     val rows = subs.chunked(2)
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -22,4 +22,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "Finsche"
 include(":app")
-include(":app")

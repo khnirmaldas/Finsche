@@ -224,7 +224,7 @@ fun MyMoneyScreen(
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.5.dp, FinscheAdaptiveColors.cardBorder.copy(alpha = 0.6f))
+                    border = BorderStroke(0.5.dp, FinscheAdaptiveColors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier

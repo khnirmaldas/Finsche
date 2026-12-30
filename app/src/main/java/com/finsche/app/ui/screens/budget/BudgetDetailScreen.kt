@@ -4,7 +4,9 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.platform.LocalClipboardManager
+import android.content.ClipData
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -67,7 +69,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -121,7 +125,8 @@ fun BudgetDetailScreen(
     val invitations by invitesFlow.collectAsState(initial = emptyList())
     val prefs by viewModel.preferences.collectAsState()
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
 
     var activeTab by remember { mutableIntStateOf(0) } // Group: 0=Expenses, 1=People, 2=Settlement, 3=Summary
     var showAddMemberDialog by remember { mutableStateOf(false) }
@@ -661,7 +666,7 @@ fun BudgetDetailScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(checked = isChecked, onCheckedChange = { if (it) checkedIds.add(s.id) else checkedIds.remove(s.id) }, colors = CheckboxDefaults.colors(checkedColor = FinscheTeal))
                                         Text(s.fromMember.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = FinscheAdaptiveColors.heading)
-                                        Text(CurrencyFormatter.format(s.amount, prefs.currencySymbol), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheTealDark)
+                                        Text(CurrencyFormatter.format(s.amount, prefs.currencySymbol), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.tealText)
                                     }
                                 }
                             }
@@ -908,8 +913,9 @@ fun BudgetDetailScreen(
         )
     }
 
-    if (showShareDialog && activeInvite != null) {
-        val inv = invitations.firstOrNull { it.id == activeInvite!!.id } ?: activeInvite!!
+    val shareInvite = activeInvite
+    if (showShareDialog && shareInvite != null) {
+        val inv = invitations.firstOrNull { it.id == shareInvite.id } ?: shareInvite
         GlassDialog(
             onDismissRequest = { showShareDialog = false },
             title = { Text("Share Group Trip") },
@@ -936,7 +942,10 @@ fun BudgetDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         TextButton(
                             enabled = !inv.isRevoked,
-                            onClick = { clipboard.setText(AnnotatedString(inv.shareUrl)) },
+                            onClick = {
+                                val entry = ClipEntry(ClipData.newPlainText("Finsche Invite Link", inv.shareUrl))
+                                clipboardScope.launch { clipboard.setClipEntry(entry) }
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1018,7 +1027,7 @@ fun BudgetDetailScreen(
                         checkedIds.clear()
                         showSettleConfirmDialog = false
                     }
-                }) { Text("Confirm & Settle", color = FinscheTealDark, fontWeight = FontWeight.Bold) }
+                }) { Text("Confirm & Settle", color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.Bold) }
             },
             dismissButton = { TextButton(onClick = { showSettleConfirmDialog = false }) { Text("Cancel") } }
         )

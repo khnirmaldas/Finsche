@@ -362,8 +362,8 @@ fun HomeScreen(
                         status = state.budgetStatusLabel,
                         statusColor = budgetTone,
                         icon = Icons.Rounded.TrackChanges,
-                        iconBg = if (isDark) Color(0xFF281E4E) else Color(0xFFECE8FF),
-                        iconTint = if (isDark) Color(0xFFA78BFA) else FinschePurplePrimary,
+                        iconBg = if (isDark) Color(0x29A855F7) else Color(0xFFECE8FF),
+                        iconTint = if (isDark) Color(0xFFC084FC) else FinschePurplePrimary,
                         onClick = onOpenBudgets,
                         modifier = mod
                     ) {
@@ -379,8 +379,8 @@ fun HomeScreen(
                         status = state.savingsStatusLabel,
                         statusColor = savingsTone,
                         icon = Icons.Rounded.Savings,
-                        iconBg = if (isDark) Color(0xFF2C1F52) else Color(0xFFF0E9FF),
-                        iconTint = if (isDark) Color(0xFFC084FC) else FinschePurpleVibrant,
+                        iconBg = if (isDark) Color(0x2938D9D6) else Color(0xFFF0E9FF),
+                        iconTint = if (isDark) Color(0xFF38D9D6) else FinschePurpleVibrant,
                         onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
                         modifier = mod
                     ) {
@@ -400,7 +400,7 @@ fun HomeScreen(
                         status = state.cashFlowStatusLabel,
                         statusColor = cashFlowTone,
                         icon = Icons.Rounded.BarChart,
-                        iconBg = if (isDark) Color(0xFF10342A) else Color(0xFFE4F8F0),
+                        iconBg = if (isDark) Color(0x2462E6B5) else Color(0xFFE4F8F0),
                         iconTint = positiveText,
                         onClick = onOpenInsights,
                         modifier = mod
@@ -428,8 +428,8 @@ fun HomeScreen(
                         status = state.lendOweStatusLabel,
                         statusColor = lendOweTone,
                         icon = Icons.Rounded.SwapHoriz,
-                        iconBg = if (isDark) Color(0xFF22224B) else Color(0xFFEEEAFE),
-                        iconTint = if (isDark) Color(0xFFA78BFA) else FinschePurplePrimary,
+                        iconBg = if (isDark) Color(0x26FFAD42) else Color(0xFFEEEAFE),
+                        iconTint = if (isDark) Color(0xFFFFAD42) else FinschePurplePrimary,
                         onClick = { scope.launch { pagerState.animateScrollToPage(3) } },
                         modifier = mod
                     ) {
@@ -553,7 +553,7 @@ fun HomeScreen(
                             )
                             if (idx < state.recentExpenses.lastIndex) {
                                 HorizontalDivider(
-                                    color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.55f),
+                                    color = FinscheAdaptiveColors.cardBorder,
                                     thickness = 0.6.dp,
                                     modifier = Modifier.padding(vertical = 8.dp)
                                 )
@@ -573,7 +573,7 @@ private fun OverviewSegmentedTabs(
     onSelectTab: (Int) -> Unit
 ) {
     val tokens = LocalLiquidGlassTokens.current
-    val containerBg = if (tokens.isDark) Color(0x22FFFFFF) else Color(0x88E9EEF9)
+    val containerBg = if (tokens.isDark) Color(0xFF22242A) else Color(0x88E9EEF9)
 
     GlassSurface(
         modifier = Modifier.fillMaxWidth(),
@@ -596,9 +596,15 @@ private fun OverviewSegmentedTabs(
                     .then(
                         if (isSelected) {
                             Modifier.background(
-                                Brush.horizontalGradient(
-                                    listOf(FinschePurplePrimary, FinschePurpleVibrant, FinscheRoyalIndigo)
-                                )
+                                if (tokens.isDark) {
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFFA855F7), Color(0xFFEC4899))
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(
+                                        listOf(FinschePurplePrimary, FinschePurpleVibrant, FinscheRoyalIndigo)
+                                    )
+                                }
                             )
                         } else {
                             Modifier
@@ -637,7 +643,7 @@ private fun OverviewSegmentedTabs(
                         modifier = Modifier
                             .width(0.8.dp)
                             .height(26.dp)
-                            .background(FinscheAdaptiveColors.cardBorder.copy(alpha = 0.7f))
+                            .background(FinscheAdaptiveColors.cardBorder)
                     )
                 }
             }
@@ -726,7 +732,7 @@ private fun PendingSplitPaymentsShortcutCard(
     val isDark = LocalFinscheDarkTheme.current
     val accent = if (splitSummary.hasPending) FinschePurpleVibrant else FinscheAdaptiveColors.positiveText
     val iconBg = if (splitSummary.hasPending) {
-        if (isDark) Color(0xFF281E4E) else Color(0xFFECE8FF)
+        if (isDark) Color(0x26A855F7) else Color(0xFFECE8FF)
     } else {
         FinscheAdaptiveColors.positiveSoft
     }
@@ -852,6 +858,7 @@ private fun LendCreditTabPage(
         }
 
         // Third prominent metric card: Total Split Amount (friends owe from split expenses)
+        val splitAccent = if (splitSummary.hasPending) purpleAccent else positiveText
         GlassSurface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -859,7 +866,8 @@ private fun LendCreditTabPage(
                 .clickable(onClick = onOpenSplitPayments),
             shape = RoundedCornerShape(18.dp),
             level = LiquidGlassLevel.Subtle,
-            tintOverride = FinscheAdaptiveColors.indigoSoft.copy(alpha = 0.85f),
+            tintOverride = if (isDark) Color(0xFF22242A) else FinscheAdaptiveColors.indigoSoft,
+            borderOverride = BorderStroke(0.9.dp, splitAccent.copy(alpha = if (isDark) 0.32f else 0.22f)),
             elevation = 0.dp
         ) {
             Row(
@@ -870,15 +878,15 @@ private fun LendCreditTabPage(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
+                        .background(splitAccent.copy(alpha = if (isDark) 0.18f else 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Groups,
                         contentDescription = "Total Split Amount",
-                        tint = purpleAccent,
+                        tint = splitAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -886,8 +894,9 @@ private fun LendCreditTabPage(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Total Split Amount",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FinscheAdaptiveColors.subText
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = headingColor
                     )
                     Text(
                         text = if (splitSummary.hasPending) {
@@ -895,14 +904,14 @@ private fun LendCreditTabPage(
                         } else {
                             "All split expenses settled"
                         },
-                        fontSize = 10.5.sp,
-                        color = FinscheAdaptiveColors.mutedText
+                        fontSize = 11.sp,
+                        color = subTextColor
                     )
                 }
                 Text(
                     text = CurrencyFormatter.format(splitSummary.totalPending, currencySymbol),
                     style = FinscheNumberStyles.cardAmount.copy(fontSize = 17.sp),
-                    color = if (splitSummary.hasPending) purpleAccent else positiveText
+                    color = splitAccent
                 )
             }
         }
@@ -988,7 +997,7 @@ private fun LendCreditTabPage(
                 }
 
                 HorizontalDivider(
-                    color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.6f),
+                    color = FinscheAdaptiveColors.cardBorder,
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )
 
@@ -1035,7 +1044,7 @@ private fun LendCreditTabPage(
                 }
 
                 HorizontalDivider(
-                    color = FinscheAdaptiveColors.cardBorder.copy(alpha = 0.6f),
+                    color = FinscheAdaptiveColors.cardBorder,
                     modifier = Modifier.padding(horizontal = 14.dp)
                 )
 
@@ -1098,19 +1107,21 @@ private fun LendMetricTile(
     bg: Color,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalFinscheDarkTheme.current
     GlassSurface(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         level = LiquidGlassLevel.Subtle,
-        tintOverride = bg.copy(alpha = 0.85f),
+        tintOverride = if (isDark) Color(0xFF22242A) else bg,
+        borderOverride = BorderStroke(0.9.dp, accent.copy(alpha = if (isDark) 0.32f else 0.22f)),
         elevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)),
+                    .background(accent.copy(alpha = if (isDark) 0.18f else 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(17.dp))
@@ -1118,13 +1129,13 @@ private fun LendMetricTile(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = FinscheAdaptiveColors.subText
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
-                style = FinscheNumberStyles.cardAmount.copy(fontSize = 16.5.sp),
+                style = FinscheNumberStyles.cardAmount.copy(fontSize = 17.5.sp),
                 color = accent,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1318,8 +1329,8 @@ private fun RecentSpendingRow(
     onClick: () -> Unit
 ) {
     val isDark = LocalFinscheDarkTheme.current
-    val badgeBg = if (isDark) Color(0xFF281E4E) else Color(0xFFF0ECFF)
-    val badgeText = if (isDark) Color(0xFFC4B5FD) else FinschePurplePrimary
+    val badgeBg = if (isDark) Color(0x26EC4899) else Color(0xFFF0ECFF)
+    val badgeText = if (isDark) Color(0xFFF9A8D4) else FinschePurplePrimary
 
     Row(
         modifier = Modifier

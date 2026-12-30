@@ -306,12 +306,12 @@ private fun InsightsHomeDashboard(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OverviewTapCard("Income", CurrencyFormatter.format(state.totalIncome, currencySymbol), FinscheTealDark, Icons.Rounded.ArrowUpward, onTapIncome, Modifier.weight(1f))
-                    OverviewTapCard("Expenses", CurrencyFormatter.format(state.totalExpenses, currencySymbol), FinscheExpense, Icons.Rounded.ArrowDownward, onTapExpenses, Modifier.weight(1f))
+                    OverviewTapCard("Income", CurrencyFormatter.format(state.totalIncome, currencySymbol), FinscheAdaptiveColors.tealText, Icons.Rounded.ArrowUpward, onTapIncome, Modifier.weight(1f))
+                    OverviewTapCard("Expenses", CurrencyFormatter.format(state.totalExpenses, currencySymbol), FinscheAdaptiveColors.expenseText, Icons.Rounded.ArrowDownward, onTapExpenses, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    OverviewTapCard("Savings", CurrencyFormatter.format(state.totalSavingsPeriod, currencySymbol), FinscheBlue, Icons.Rounded.Savings, onTapSavings, Modifier.weight(1f))
-                    OverviewTapCard("Net Cash Flow", CurrencyFormatter.format(state.netCashFlow, currencySymbol, showSign = true), if (state.netCashFlow >= 0) FinscheTealDark else FinscheExpense, Icons.Rounded.AccountBalanceWallet, onTapExpenses, Modifier.weight(1f))
+                    OverviewTapCard("Savings", CurrencyFormatter.format(state.totalSavingsPeriod, currencySymbol), FinscheAdaptiveColors.cyanText, Icons.Rounded.Savings, onTapSavings, Modifier.weight(1f))
+                    OverviewTapCard("Net Cash Flow", CurrencyFormatter.format(state.netCashFlow, currencySymbol, showSign = true), if (state.netCashFlow >= 0) FinscheAdaptiveColors.tealText else FinscheAdaptiveColors.expenseText, Icons.Rounded.AccountBalanceWallet, onTapExpenses, Modifier.weight(1f))
                 }
                 // Two separate equal-dimension cards: Card 1 = Lent / Borrowed | Card 2 = Split Amounts
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -329,7 +329,7 @@ private fun InsightsHomeDashboard(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = FinschePurplePrimary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = FinscheAdaptiveColors.violetAccent, modifier = Modifier.size(18.dp))
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(16.dp))
                             }
                             Text("Lent / Borrowed", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = FinscheAdaptiveColors.subText, maxLines = 1)
@@ -338,7 +338,7 @@ private fun InsightsHomeDashboard(
                                     "Lent: ${CurrencyFormatter.format(state.lendOweDashboard.willReceiveTotal, currencySymbol)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = FinscheTealDark,
+                                    color = FinscheAdaptiveColors.tealText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -346,7 +346,7 @@ private fun InsightsHomeDashboard(
                                     "Borrowed: ${CurrencyFormatter.format(state.lendOweDashboard.needToPayTotal, currencySymbol)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = FinscheExpense,
+                                    color = FinscheAdaptiveColors.orangeText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -368,7 +368,7 @@ private fun InsightsHomeDashboard(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.Groups, contentDescription = null, tint = FinscheBlue, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Groups, contentDescription = null, tint = FinscheAdaptiveColors.cyanText, modifier = Modifier.size(18.dp))
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = FinscheAdaptiveColors.mutedText, modifier = Modifier.size(16.dp))
                             }
                             Text("Split Amounts", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = FinscheAdaptiveColors.subText, maxLines = 1)
@@ -377,7 +377,7 @@ private fun InsightsHomeDashboard(
                                     CurrencyFormatter.format(state.splitDashboard.totalPending, currencySymbol),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (state.splitDashboard.hasPending) FinschePurplePrimary else FinscheTealDark,
+                                    color = if (state.splitDashboard.hasPending) FinscheAdaptiveColors.violetAccent else FinscheAdaptiveColors.tealText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -475,9 +475,9 @@ private fun InsightsHomeDashboard(
                             endColor = if (state.personalBudgetOverspent > 0) FinscheExpense else FinscheTeal
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Budget saved: ${CurrencyFormatter.format(state.personalBudgetSaved, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheTealDark, fontWeight = FontWeight.SemiBold)
+                            Text("Budget saved: ${CurrencyFormatter.format(state.personalBudgetSaved, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.tealText, fontWeight = FontWeight.SemiBold)
                             if (state.personalBudgetOverspent > 0) {
-                                Text("Overspent: ${CurrencyFormatter.format(state.personalBudgetOverspent, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheExpense, fontWeight = FontWeight.SemiBold)
+                                Text("Overspent: ${CurrencyFormatter.format(state.personalBudgetOverspent, currencySymbol)}", style = MaterialTheme.typography.labelSmall, color = FinscheAdaptiveColors.expenseText, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -526,7 +526,7 @@ private fun InsightsHomeDashboard(
             item {
                 Text("Financial Performance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = FinscheAdaptiveColors.heading)
             }
-            items(state.observations) { obs ->
+            items(state.observations, key = { "${it.title}_${it.detail}" }) { obs ->
                 Surface(
                     color = if (obs.isPositive) FinscheAdaptiveColors.tealSoft else FinscheAdaptiveColors.expenseSoft,
                     shape = RoundedCornerShape(16.dp),

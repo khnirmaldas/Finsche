@@ -30,32 +30,47 @@ val FinscheLavenderSurface = Color(0xFFF3F1FD)
 val FinscheRoyalIndigo = Color(0xFF4C5CE6)
 val FinschePositiveGreen = Color(0xFF0E9F6E)
 
-// Dark Mode Deep Charcoal / Obsidian Base (Apple Liquid Glass dark canvas)
-val FinscheDeepSurface = Color(0xFF141824)
-val FinscheDarkBg = Color(0xFF080B12)
-val FinscheDarkSurfaceVariant = Color(0xFF1B2132)
-val FinscheDarkBorder = Color(0xFF283047)
+// Dark Mode Charcoal Layered Palette (elevated depth — never pure black #000000)
+val FinscheDarkBg = Color(0xFF101114)            // Main background
+val FinscheDarkSecondaryBg = Color(0xFF151619)   // Secondary background
+val FinscheDeepSurface = Color(0xFF1B1D21)       // Card background
+val FinscheDarkSurfaceVariant = Color(0xFF22242A)// Elevated card background
+val FinscheDarkInputBg = Color(0xFF252730)       // Input background
+val FinscheDarkNavBg = Color(0xFF17181C)         // Bottom navigation background
+val FinscheDarkBorder = Color(0xFF2C2F38)        // Subtle charcoal divider/border
 
 // Crisp High-Contrast Typography Colors
 val FinscheTextPrimary = Color(0xFF101528)
 val FinscheTextSecondary = Color(0xFF5A6680)
 val FinscheTextMuted = Color(0xFF8390A8)
 
-val FinscheDarkTextPrimary = Color(0xFFF4F7FD)
-val FinscheDarkTextSecondary = Color(0xFFA2AEC4)
-val FinscheDarkTextMuted = Color(0xFF738099)
+val FinscheDarkTextPrimary = Color(0xFFF5F5F7)     // Primary text
+val FinscheDarkTextSecondary = Color(0xFFB5B7C0)   // Secondary text
+val FinscheDarkTextMuted = Color(0xFF858894)       // Tertiary text
+val FinscheDarkTextDisabled = Color(0xFF60636E)    // Disabled text
+val FinscheDarkTextPlaceholder = Color(0xFF777B87) // Placeholder text
+
+// Reference-Inspired Dark Mode Gradient Accents
+val FinscheDarkPurple = Color(0xFFA855F7)
+val FinscheDarkPink = Color(0xFFEC4899)
+val FinscheDarkCyan = Color(0xFF38D9D6)
+val FinscheDarkMint = Color(0xFF62E6B5)
+val FinscheDarkBlue = Color(0xFF5798F7)
+val FinscheDarkOrange = Color(0xFFFFAD42)
+val FinscheDarkYellow = Color(0xFFF6CB62)
+val FinscheDarkCoralPink = Color(0xFFFB7185)
 
 // Semantic Financial Colors
 val FinscheExpense = Color(0xFFD94A57)
-val FinscheExpenseDark = Color(0xFFFF7A85)
+val FinscheExpenseDark = Color(0xFFFB7185) // Coral / Pink
 val FinscheExpenseSoft = Color(0xFFFDEEF0)
 val FinscheWarning = Color(0xFFD98A16)
-val FinscheWarningDark = Color(0xFFF7BC52)
+val FinscheWarningDark = Color(0xFFF6CB62) // Amber / Yellow
 val FinscheWarningSoft = Color(0xFFFEF5E4)
 val FinschePurple = Color(0xFF7458F2)
 val FinschePurpleSoft = Color(0xFFF1EDFF)
 
-// Chart Palette (refined, harmonious with Liquid Glass)
+// Chart Palette (Light Mode refined palette)
 val ChartColors = listOf(
     FinscheTeal,
     FinscheBlue,
@@ -67,6 +82,20 @@ val ChartColors = listOf(
     Color(0xFF27BA89),
     Color(0xFF5F7BF2),
     Color(0xFFE05763)
+)
+
+// Chart Palette (Dark Mode luminous charcoal-dashboard palette matching references)
+val DarkChartColors = listOf(
+    FinscheDarkPurple,
+    FinscheDarkCyan,
+    FinscheDarkPink,
+    FinscheDarkMint,
+    FinscheDarkBlue,
+    FinscheDarkOrange,
+    FinscheDarkYellow,
+    Color(0xFF818CF8),
+    Color(0xFFF472B6),
+    Color(0xFF2DD4BF)
 )
 
 // Sophisticated Privacy-First Spending Donut Palette

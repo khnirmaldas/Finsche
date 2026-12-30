@@ -113,7 +113,7 @@ fun JoinTripScreen(
                     }
                 }
                 preview != null -> {
-                    val p = preview!!
+                    val p = preview ?: return@Box
                     GlassCard(level = LiquidGlassLevel.Medium, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

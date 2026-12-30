@@ -56,7 +56,7 @@ data class AppPreferences(
 
 @Singleton
 class UserPreferences @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
     private object Keys {
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
